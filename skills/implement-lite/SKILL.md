@@ -46,4 +46,4 @@ The plan was tagged `sonnet` because planning judged it fully specified. If it i
 
 ## Report
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`, then end with the `Implement-lite 結果` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`. It is your entire reply to the caller. List every file you changed, including edits you made before stopping.
+Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`, then end with the `Implement-lite 結果` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`. It is your entire reply to the caller. Fill `模型` with the exact model ID stated in your system prompt; never guess it. List every file you changed, including edits you made before stopping.

@@ -16,8 +16,11 @@ Emit this contract before analysis at workflow start, again after risk routing, 
 [ ] 計畫 2/3 — ...
 [ ] 計畫 3/3 — ...
 目前：...
+模型：<model running the current stage>（主對話 | fork | reviewer agent）
 下一步：...
 ```
+
+Fill `模型` with the exact model ID from your own system prompt for work in the main conversation, and with the model ID that the fork or agent reported for delegated work. Add the pinned effort only as `設定 effort：<level>`, since a model cannot observe its own effort level. Never guess a model ID; write `未回報` when a delegated result does not state one.
 
 Use `[x]` for complete, `[>]` for active, `[ ]` for pending, `[!]` for blocked, and `[-]` for a justified skip. Do not mark a stage complete until its required evidence exists.
 
@@ -102,6 +105,7 @@ Its final message is this contract and nothing else:
 ```text
 Implement-lite 結果
 計畫：<number and name>
+模型：<exact model ID from the fork's own system prompt>
 狀態：完成 | 需升級 | 需重新決策 | 改走 implement | 阻塞
 已修改檔案：<paths, or 無>
 摘要：<what was implemented, or why it stopped>
@@ -126,6 +130,7 @@ Implement-lite 結果
 ```text
 獨立程式碼審查
 計畫：...
+審查模型：<model ID each reviewer agent reported, or 未回報>
 已審查 diff：git diff --cached --binary --full-index
 Patch 身分：base <commit OID>; tree <index-tree OID>
 Diff 摘要：...

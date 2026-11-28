@@ -18,7 +18,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/risk-model.md`, `${CLAUDE_PLUGIN_ROOT}/re
 
 ## Visible progress
 
-Emit an initial `工作流程進度` contract before analysis, then emit a route-specific update after risk routing. Emit another update before every user decision, at the start and end of each plan, and before review and commit. Update the active marker as work advances. Never silently run several plans as one opaque implementation phase.
+Emit an initial `工作流程進度` contract before analysis, then emit a route-specific update after risk routing. Emit another update before every user decision, at the start and end of each plan, and before review and commit. Update the active marker as work advances. Never silently run several plans as one opaque implementation phase. Every update includes the `模型` line from the progress contract. Whenever the model changes from the previous update, such as a hand-off to the `implement-lite` fork, an escalation back to the main conversation, or a review by reviewer agents, say so in that update.
 
 ## Non-negotiable decision gate
 
