@@ -353,19 +353,23 @@ B
 
 ### 各階段使用的模型
 
-每個階段的模型寫在 frontmatter，不需要手動切換。請用 Opus 開 session。
+每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`implement-lite` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。
 
 | 階段 | 模型 |
 | --- | --- |
-| `analyze`、`grill`、`architecture`、`tradeoff`、`plan` 與 architecture reviewer | Fable |
-| `implement`、`improve` 與 code、security、performance、test reviewers | Opus |
-| `implement-lite` | Sonnet |
-| 其餘 | 沿用當下生效的模型 |
+| `analyze`、`grill`、`architecture`、`tradeoff`、`plan` 與 architecture reviewer | Opus，effort `xhigh` |
+| `implement`、`improve` 與 code、security、performance、test reviewers | Opus，沿用 session effort |
+| `implement-lite` | Sonnet（fork 出來的 subagent），使用 Sonnet 預設 effort |
+| 其餘 | session 模型 |
+
+決策階段原本使用 Fable，現在改用 Opus 搭配 `xhigh` effort，每個 token 的價格約為 Fable 的一半。要調整成本與品質的取捨，見 [`references/model-routing.md`](references/model-routing.md) 的「Tuning」。
 
 `plan` 會依每個 plan 本身的難度標上 `實作模型：sonnet` 或 `opus`，`develop` 依此呼叫 `implement-lite` 或 `implement`：
 
-- **`sonnet`**：照既有 pattern、範圍小且明確列出、沒有留給實作者的設計判斷。
-- **`opus`**：跨模組、併發或共享狀態、資料遷移、安全相關、public contract，或仍需判斷。不確定時選這個。
+- **`sonnet`**：所有 plan 的預設，不分大小。`plan` 會把每個 plan 寫到不留設計判斷給實作者。
+- **`opus`**：只有實作併發或共享可變狀態、資料遷移、安全相關邏輯的 plan。
+
+精準度來自三處：規劃用 Opus `xhigh`、每個 plan 都由 Opus reviewer 審查、Sonnet 發現 plan 比標記的困難時升級給 Opus。
 
 核准計畫組時可以修改這個標記。plan 只會從 Sonnet 升級到 Opus：`implement-lite` 發現計畫比標記的困難時，或該 plan 拿到 🔴 紅燈時。若組織的 `availableModels` 不包含指定的模型，該設定會被略過，不會報錯。
 
@@ -515,7 +519,7 @@ devflow 的每個步驟都是一個 skill，而且每個 skill 都採**退讓原
 | 切分支 | `devflow-branch` | 留在目前分支 |
 | Commit 與 commit message | `devflow-commit` | 沿用 repository 既有慣例，`git commit -F` |
 | 選擇 specialist review | `devflow-review-routing` | 依風險與 diff 內容選 security／performance／test |
-| 用較便宜的模型實作例行 plan | `devflow-implement-lite` | 與 `implement` 相同的流程，使用 Sonnet |
+| 用較便宜的模型實作 plan | `devflow-implement-lite` | 與 `implement` 相同的流程，使用 Sonnet |
 | 其他任何步驟 | `devflow-<skill>`，例如 `devflow-review` | 該 skill 的內建流程 |
 
 一般的 `commit`、`review`、`plan` 這類 skill 不會取代 devflow，只有刻意取 `devflow-` 開頭的才會，所以不會被無意間覆蓋。

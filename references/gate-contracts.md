@@ -89,6 +89,20 @@ Only an explicit user message selects an option. A recommendation is not approva
 
 Each plan is an ordered, independently reviewable and committable unit. Approval applies to the complete plan set, the branch action, scopes, each plan's `實作模型` tag, and proposed commit messages. The tag selects the implementing skill as described in `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, and the user may change it when approving. Plan-set approval never authorizes `git commit`; every plan requires a separate explicit user confirmation after its exact staged diff and review result are shown. It also does not authorize scope expansion, force-push, push, merge, deploy, or unrelated changes.
 
+## Implement-lite contract
+
+`devflow:implement-lite` runs in a forked subagent that cannot see the conversation. `devflow:develop` passes it the complete approved plan entry with every field above, the selected solution, the plan-set approval status, the branch and starting `HEAD`, the completed plans with their commit hashes, and any pre-existing changes it must preserve. Its final message is this contract and nothing else:
+
+```text
+Implement-lite 結果
+計畫：<number and name>
+狀態：完成 | 需升級 | 需重新決策 | 改走 implement | 阻塞
+已修改檔案：<paths, or 無>
+摘要：<what was implemented, or why it stopped>
+原因與證據：<for any status other than 完成: what was found, with file paths>
+未完成：<remaining work in this plan, or 無>
+```
+
 ## Validation contract
 
 ```text

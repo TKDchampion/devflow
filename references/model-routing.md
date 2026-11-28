@@ -1,31 +1,35 @@
 # Model routing
 
-devflow spends the strongest model on decisions, a strong model on review and hard implementation, and a cheaper model on routine implementation. Models are pinned in skill and agent frontmatter, so nobody switches models by hand. The one decision made at run time is which implementing skill runs each plan.
+devflow spends the deepest reasoning on decisions, a strong model on review and hard implementation, and a cheaper model on implementation by default. Decisions run on Opus at `xhigh` effort instead of on Fable, which costs about twice as much per token. Models and effort are pinned in skill and agent frontmatter, so nobody switches them by hand. The one decision made at run time is which implementing skill runs each plan.
 
 ## Models per stage
 
-| Stage | Skills and agents | Model |
-|---|---|---|
-| Decisions | `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the `architecture-reviewer` agent | `fable` |
-| Hard implementation and corrections | `implement`, `improve` | `opus` |
-| Routine implementation | `implement-lite` | `sonnet` |
-| Independent review | `code-reviewer`, `security-reviewer`, `performance-reviewer`, and `test-reviewer` agents | `opus` |
-| Everything else | `develop`, `validate`, `verify`, `checkpoint`, `finish`, `branch`, `commit`, `review-routing`, `overrides`, and the review skills | Not pinned |
+| Stage | Skills and agents | Model | Effort |
+|---|---|---|---|
+| Decisions | `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the `architecture-reviewer` agent | `opus` | `xhigh` |
+| Hard implementation and corrections | `implement`, `improve` | `opus` | Not pinned |
+| Default implementation | `implement-lite` | `sonnet` | Not pinned |
+| Independent review | `code-reviewer`, `security-reviewer`, `performance-reviewer`, and `test-reviewer` agents | `opus` | Not pinned |
+| Everything else | `develop`, `validate`, `verify`, `checkpoint`, `finish`, `branch`, `commit`, `review-routing`, `overrides`, and the review skills | Not pinned | Not pinned |
 
-A skill's `model` applies until the current turn ends; the session model resumes on the user's next message. A skill that pins no model runs on whichever model is active when it is invoked. So `validate`, `verify`, and `checkpoint` run on the model that implemented the active plan, and anything at the start of a turn runs on the session model. Start the session on Opus.
+How a model pin takes effect depends on where the skill runs:
 
-Reviewer agents run in their own context, so their model does not change the main conversation's model.
+- **Main conversation (every skill except `implement-lite`)**: a skill's `model` applies only when you type it as `/name`, and lasts until the turn ends. When `devflow:develop` or Claude invokes the skill, the session model is kept. `develop` invokes every stage, so start the session on Opus; then the decision stages, `implement`, `improve`, `validate`, `verify`, and `checkpoint` all run on Opus.
+- **Forked subagent (`implement-lite`)**: `context: fork` runs `implement-lite` in its own subagent, so `model: sonnet` applies however it is invoked. The fork cannot see the conversation. `develop` passes it the complete plan, and only its `Implement-lite 結果` comes back (see `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`). Validation, verification, and checkpoint then run in the main conversation on the session model.
+- **Reviewer agents**: they run in their own context on their own model, so they never change the main conversation's model.
+
+A skill's `effort` applies however the skill is invoked, until the turn ends. Decision stages end their turn at a user gate (a question, a choice, or plan-set approval), so `xhigh` does not carry into implementation. Without a pinned effort, work in the main conversation runs at the session level: the one picked with `/effort` or the `/model` picker, or the model's default, which is `medium` for Opus 5.5. A subagent on a different model from the session's, such as the `implement-lite` fork, runs at its own model's default instead. `CLAUDE_CODE_EFFORT_LEVEL` overrides every pinned effort.
 
 A pinned model is skipped without an error, and the active model is kept, when the organization's `availableModels` allowlist excludes it or when auto mode does not support it. If decisions seem to run on the wrong model, check this first.
 
 ## Tagging a plan
 
-`devflow:plan` gives every plan an `實作模型` tag of `sonnet` or `opus` with a one-line reason. Judge the plan's own difficulty, not the task's overall risk level: a HIGH task can contain routine plans, and a LOW task can contain one that needs judgment.
+`devflow:plan` gives every plan an `實作模型` tag of `sonnet` or `opus` with a one-line reason. Sonnet is the default: precision comes from planning on the stronger model, reviewing on Opus, and escalating when needed, not from implementing on Opus.
 
-- `sonnet`: the plan follows a pattern that already exists in the repository, touches a small and explicitly listed area, and its acceptance criteria leave no design judgment to the implementer. Typical cases are a UI adjustment, adding a field end to end along an existing path, and adding tests for settled behavior.
-- `opus`: the plan crosses module boundaries, involves concurrency or shared state, migrates data, touches security-sensitive logic, changes a public contract, or still leaves some judgment to the implementer.
+- `sonnet`: every plan by default, large or small, including plans that cross module boundaries or change a public contract, as long as the plan lists the exact files, interfaces, and acceptance criteria.
+- `opus`: only a plan that itself implements concurrency or shared mutable state, a data migration, or security-sensitive logic (authentication, authorization, secrets, cryptography, untrusted input handling). `devflow:implement-lite` would stop and escalate these anyway, so tagging them `opus` saves a wasted fork.
 
-When unsure, tag `opus`. A plan tagged `sonnet` must be specific enough to implement without further design decisions; if it is not, tighten the plan or tag it `opus`.
+Judge the plan's own work, not the task's overall risk level: a HIGH task can contain plans that only add tests or wire an existing interface. When a plan is not specific enough for Sonnet, tighten the plan until it leaves no design decision to the implementer; do not tag it `opus` instead. If a decision cannot be settled at planning time, it belongs in `devflow:tradeoff`, not in the implementation.
 
 The tags are part of the plan set the user approves, and the user may change any tag when approving.
 
@@ -43,13 +47,15 @@ External overrides take priority over the tag. When `devflow-implement` exists w
 
 A plan moves from `sonnet` to `opus` in two cases, and never from `opus` to `sonnet` without the user changing the tag:
 
-- `devflow:implement-lite` stops because the plan is harder than its tag. `devflow:develop` continues the same plan with `devflow:implement`. This changes the model, not the scope, so it needs no new plan-set approval.
+- `devflow:implement-lite` reports `狀態：需升級` because the plan is harder than its tag. `devflow:develop` continues the same plan with `devflow:implement`, keeping the edits the fork already made. This changes the model, not the scope, so it needs no new plan-set approval.
 - The plan receives 🔴 紅燈. `devflow:improve` runs on `opus`, and any re-implementation in that correction cycle uses `devflow:implement`.
 
 Say in the progress update whenever a plan runs on a different skill than its tag selects, and why.
 
 ## Tuning
 
-- Lower cost across the board: change `implement` and `improve` to `sonnet`.
+- Lower decision cost: change the decision stages' `effort` from `xhigh` to `high`, or remove the `effort` line so they run at the session level.
+- Highest decision quality: switch the session to Fable with `/model` before deciding, and back to Opus after approving the plan set. Fable costs about twice as much per token. Changing the decision stages to `model: fable` only helps when you type them yourself, because `develop` keeps the session model.
+- Higher quality for one plan: change its tag to `opus` when approving. `implement` and `improve` run in the main conversation, so changing their `model` has no effect when `develop` invokes them.
 - Higher quality across the board: change `implement-lite` to `opus`, or tag every plan `opus` when approving.
-- Each model keeps its own prompt cache. Every switch in the main conversation makes the new model read whatever it has not seen yet, so adding a third model to the main conversation costs more than it appears to save.
+- Each model keeps its own prompt cache. The `implement-lite` fork starts with an empty context and reads the files it needs again, which is part of the price of the cheaper model. The larger the plan, the more the fork saves, because the main conversation resends its whole long context on every step.

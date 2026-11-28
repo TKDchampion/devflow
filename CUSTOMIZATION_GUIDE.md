@@ -245,30 +245,36 @@ allowed-tools: Read, Grep, Glob
 - `argument-hint`：顯示給使用者看的參數提示。
 - `allowed-tools`：預先核准 Skill 可直接使用、不必逐次詢問的工具；它不會限制其他工具是否存在。唯讀 Gate 通常只預先核准 `Read`、`Grep`、`Glob`，並在 Skill 指示中禁止修改。
 - `disable-model-invocation`：設為 `true` 時，要求使用者明確呼叫，而不是由模型自行觸發。
-- `model`：這個 Skill 執行時使用的模型（`fable`、`opus`、`sonnet`、`haiku` 或完整 model ID）。設定只在當前回合有效，使用者送出下一則訊息時回到 session 模型。未設定的 Skill 沿用當下生效的模型。
+- `model`：這個 Skill 使用的模型（`fable`、`opus`、`sonnet`、`haiku` 或完整 model ID）。只有使用者自己輸入 `/name` 時才會生效，並維持到當前回合結束；由 Claude 或其他 Skill（例如 `develop`）呼叫時，沿用 session 模型。搭配 `context: fork` 時，它是 fork 出來的 subagent 的模型，不論誰呼叫都會生效。
+- `effort`：這個 Skill 執行時的 effort（`low`、`medium`、`high`、`xhigh`、`max`）。不論誰呼叫都會套用，維持到當前回合結束。未設定時沿用 session 的 effort；環境變數 `CLAUDE_CODE_EFFORT_LEVEL` 會覆蓋這個設定。
+- `context`：設為 `fork` 時，Skill 在獨立的 subagent 裡執行。它看不到主對話，只拿到 Skill 內容與參數，最後一則訊息就是交回呼叫端的結果，也不能詢問使用者。目前只有 `implement-lite` 使用。
+- `background`：搭配 `context: fork` 使用。設為 `false` 時，呼叫端會等 fork 完成再繼續；預設 `true` 會在背景執行。
 
 ### 模型配置
 
-各階段的模型寫在 frontmatter，規則集中在 [`references/model-routing.md`](references/model-routing.md)：
+各階段的模型與 effort 寫在 frontmatter，規則集中在 [`references/model-routing.md`](references/model-routing.md)：
 
-| 階段 | 檔案 | 模型 |
-|---|---|---|
-| 決策 | `analyze`、`grill`、`architecture`、`tradeoff`、`plan`、`architecture-reviewer` agent | `fable` |
-| 困難 plan 的實作與修正 | `implement`、`improve` | `opus` |
-| 例行 plan 的實作 | `implement-lite` | `sonnet` |
-| 審查 | `code-reviewer`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` |
-| 其餘 | `develop`、`validate`、`verify`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 |
+| 階段 | 檔案 | 模型 | Effort |
+|---|---|---|---|
+| 決策 | `analyze`、`grill`、`architecture`、`tradeoff`、`plan`、`architecture-reviewer` agent | `opus` | `xhigh` |
+| 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
+| 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
+| 審查 | `code-reviewer`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
+| 其餘 | `develop`、`validate`、`verify`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
+
+決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。
 
 維護時要注意的行為：
 
-- **未設定的 Skill 沿用當下模型**：`validate`、`verify`、`checkpoint` 在同一回合接在實作之後，所以會跑在該 plan 的實作模型上。回合結束後回到 session 模型，建議用 Opus 開 session。
+- **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`validate`、`verify`、`checkpoint` 也在主對話裡，同樣跑在 session 模型上。
+- **`implement-lite` 在 fork 裡執行**：`context: fork` 讓它的 `model: sonnet` 確實生效。fork 看不到主對話，所以 `develop` 要把完整的計畫內容放進參數；fork 只交回 `Implement-lite 結果`（格式在 `gate-contracts.md`），`develop` 再依其中的狀態繼續。fork 沒有設定 effort 時，使用 Sonnet 的預設值。
 - **每個 plan 的實作模型由 `plan` 決定**：`執行計畫組` 的 `實作模型` 欄位是 `sonnet` 或 `opus`，`develop` 依此呼叫 `implement-lite` 或 `implement`。使用者核准時可以改。
 - **只會升級不會降級**：`implement-lite` 發現 plan 比標記的困難時會停下，改由 `implement` 接手；🔴 紅燈後的修正一律走 `opus`。
 - **外部覆蓋優先於標記**：只有 `devflow-implement`、沒有 `devflow-implement-lite` 時，所有 plan 都走 `implement`。見「Skill 退讓原則與外部覆蓋」。
-- **切換模型有 cache 成本**：prompt cache 依模型分開，主對話每換一次模型，新模型要重讀它沒看過的部分。Reviewer agents 有獨立 context，不受影響。
+- **fork 有重讀成本**：prompt cache 依模型與 context 分開。`implement-lite` 的 fork 從空的 context 開始，要重新讀它需要的檔案，這是用較便宜的模型實作的代價之一；plan 越大，fork 相對主對話越省，因為主對話每一步都要重送整段長 context。Reviewer agents 也有各自獨立的 context。
 - **指定的模型可能被略過**：組織的 `availableModels` 不包含該模型，或 auto mode 不支援該模型時，設定會被略過並沿用當下模型，不會報錯。
 
-要整體調降成本，把 `implement` 和 `improve` 改成 `sonnet`；要整體提高品質，把 `implement-lite` 改成 `opus`。改了模型要同步更新 `model-routing.md` 的表格與兩份 README。
+要再降低決策成本，把決策階段的 `effort` 從 `xhigh` 改成 `high`，或刪掉 `effort` 那一行改用 session effort。要最高的決策品質，在決策前用 `/model` 把 session 切到 Fable，核准計畫組後再切回 Opus；只把決策階段改成 `model: fable`，`develop` 呼叫時不會生效。要提高某個 plan 的實作品質，核准時把它改標 `opus`；`implement` 和 `improve` 在主對話裡執行，改它們的 `model` 在 `develop` 呼叫時沒有作用。要整體提高品質，把 `implement-lite` 改成 `opus`。改了模型或 effort 要同步更新 `model-routing.md` 的表格與兩份 README。
 
 Skill 內容中的兩個特殊變數：
 
@@ -388,7 +394,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 - 每個 plan 都必須是可獨立驗證、審查與 commit 的連貫增量。
 - 非平凡任務應切成多個 plans；真正不可再分的 LOW 任務可使用一個 plan，但要說明理由。
 - 每個 plan 都需要 Goal、Scope、Dependencies、Acceptance criteria、Validation、Runtime verification、Review target、實作模型與 Commit intent。
-- `實作模型` 依該 plan 本身的難度標記，不看任務整體的風險等級。判斷標準在 `references/model-routing.md` 的「Tagging a plan」，`plan` 只引用它；不確定時標 `opus`。
+- `實作模型` 依該 plan 本身的難度標記，不看任務整體的風險等級。判斷標準在 `references/model-routing.md` 的「Tagging a plan」，`plan` 只引用它。預設標 `sonnet`，只有實作併發或共享可變狀態、資料遷移、安全相關邏輯的 plan 標 `opus`；計畫不夠明確時要把計畫寫清楚，而不是改標 `opus`。
 - HIGH 任務另外覆蓋 interface、migration、compatibility、failure handling、observability、rollout／rollback 與安全風險。
 
 若使用者尚未完成重要方案選擇，必須回到 `devflow:tradeoff`。
@@ -426,9 +432,15 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 `implement` 的 Sonnet 版本，處理標記為 `實作模型：sonnet` 的 plan。它不複製實作規則，而是讀取並遵循 `skills/implement/SKILL.md`，所以實作規則只需要改 `implement` 一處。
 
-它多一條規則：發現 plan 需要未定的設計判斷、未列出的跨模組修改，或涉及併發、資料遷移、安全邏輯時，在安全邊界停止並回報，由 `develop` 改用 `implement` 繼續同一個 plan。這是換模型而不是改 scope，不需要重新核准計畫組。
+它是唯一用 `context: fork` 和 `background: false` 的 Skill，在獨立的 Sonnet subagent 裡執行，`develop` 會等它完成。fork 看不到主對話也不能詢問使用者，所以：
 
-它的 `## External override` 段落與其他 Skill 不同，多了一層 fallback：沒有 `devflow-implement-lite` 但有 `devflow-implement` 時，交給 `devflow:implement`，不在這裡實作。
+- `develop` 要把完整的計畫內容、已選方案、核准狀態、分支與起始 `HEAD`、已完成的計畫，以及要保留的既有修改放進參數。缺少必要資訊時，它不修改任何檔案，回報 `阻塞`。
+- `implement` 中「回到 `devflow:tradeoff`」或「交給驗證」的地方，在 fork 裡一律改成停下來回報，由 `develop` 在主對話裡接手。
+- 最後一則訊息必須是 `gate-contracts.md` 的 `Implement-lite 結果`，狀態為 `完成`、`需升級`、`需重新決策`、`改走 implement` 或 `阻塞`。
+
+它多一條規則：發現 plan 需要未定的設計判斷、未列出的跨模組修改，或涉及併發、資料遷移、安全邏輯時，在安全邊界停止並回報 `需升級`，由 `develop` 改用 `implement` 繼續同一個 plan。這是換模型而不是改 scope，不需要重新核准計畫組。
+
+它的 `## External override` 段落與其他 Skill 不同，多了一層 fallback：沒有 `devflow-implement-lite` 但有 `devflow-implement` 時，不修改任何檔案，回報 `改走 implement`。它不會在 fork 裡呼叫 `devflow:implement`，因為那樣會用 Sonnet 執行。
 
 ### `skills/validate/SKILL.md`
 
@@ -632,7 +644,8 @@ maxTurns: 24
 - `description`：Agent 的能力與委派時機。
 - `tools`：可使用的工具。
 - `disallowedTools`：明確禁止的工具。
-- `model`：Agent 使用的模型。Reviewer 用 `opus`，`architecture-reviewer` 用 `fable`；改成 `inherit` 則沿用主 session 的模型。完整配置見「模型配置」。
+- `model`：Agent 使用的模型。所有 reviewer 都用 `opus`；改成 `inherit` 則沿用主 session 的模型。完整配置見「模型配置」。
+- `effort`：Agent 執行時的 effort。`architecture-reviewer` 設為 `xhigh`，其他 reviewer 未設定，跑在 session 的模型上時沿用 session effort。
 - `maxTurns`：最多執行回合數。
 
 目前 reviewer 全部禁止 `Write`、`Edit`、`NotebookEdit`。維護時不要隨意移除這些限制，否則獨立審查可能變成邊看邊修改。
@@ -804,7 +817,7 @@ devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標�
   ```
 
 - **`implement-lite` 是唯一的例外**：它的段落多一層 fallback，不要用通用段落蓋掉。規則是：有 `devflow-implement-lite` 就用它；只有 `devflow-implement` 時，所有 plan 不論標記都走 `implement`，不使用 `implement-lite`；兩者都沒有才依 `實作模型` 標記路由。這條規則的出處是 `references/skill-overrides.md` 的「The implement-lite fallback」，`develop`、`implement-lite`、`overrides` 與 `scripts/list-overrides.mjs` 都依它運作，修改時要一起改。
-- **外部 skill 沿用被取代 Skill 的模型**：devflow Skill 的 `model` 在它被呼叫時就生效，之後才退讓，所以外部 skill 沒有設定 `model` 時會跑在同一個模型上。外部 skill 交回 `devflow:implement` 會切到 `opus`，要留在 `sonnet` 就交回 `devflow:implement-lite`。
+- **外部 skill 跑在被取代 Skill 所在的地方**：主對話 Skill 的外部覆蓋，在 `develop` 呼叫時跑在 session 模型上。`devflow-implement-lite` 則在 `devflow:implement-lite` 的 fork 裡以 Sonnet 執行，只看得到參數。它要交回時應交回 `devflow:implement-lite`，在同一個 fork 裡繼續；不要在 fork 裡呼叫 `devflow:implement`。外部 skill 不要設定 `model` 或 `context`。
 - **想讓某個慣例可以被覆蓋，就把它做成獨立的 skill**。例如分支命名在 `branch`、commit message 在 `commit`、specialist review 的選擇在 `review-routing`。預設慣例直接寫在該 skill 裡，不另外放規則檔。
 - **外部覆蓋名稱刻意加上 `devflow-` 前綴**，避免使用者既有的 `commit`、`review` 等通用 skill 意外取代 devflow 步驟。plugin 內部的 skill 名稱因此可以維持簡短。
 - **閘門留在呼叫端**：`branch`、`commit`、`review-routing` 只負責「怎麼做」；計畫核准由 `develop`、commit 確認與 patch identity 驗證由 `checkpoint` 負責。這樣即使步驟被替換，人工確認與 commit 前後的 identity 檢查仍然有效。調整流程時不要把這些閘門搬進可被覆蓋的動作 skill。
@@ -893,6 +906,7 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改各階段模型 | 各 Skill 與 Agent frontmatter 的 `model` | `references/model-routing.md`、本文件「模型配置」、README |
 | 改實作模型的判斷或路由規則 | `references/model-routing.md` | `skills/plan`、`skills/develop`（Model routing）、`skills/implement-lite`、`gate-contracts.md`、README |
 | 改 `implement-lite` 的覆蓋 fallback | `references/skill-overrides.md` | `skills/develop`、`skills/implement-lite`、`skills/overrides`、`scripts/list-overrides.mjs`、README |
+| 改 `implement-lite` 的參數或回報格式 | `references/gate-contracts.md`（Implement-lite contract） | `skills/develop`（Model routing）、`skills/implement-lite`、`references/skill-overrides.md` 契約表、`examples/skill-overrides/devflow-implement-lite/` |
 | 改 User Decision Gate | `skills/tradeoff/SKILL.md`、`skills/plan/SKILL.md` | `skills/develop`、`gate-contracts.md` |
 | 改 plan commit gate | `skills/checkpoint/SKILL.md` | `skills/review`、`review-severity.md`、`skills/finish` |
 | 改輸出格式 | `references/gate-contracts.md` | 所有讀寫該 contract 的 Skills |

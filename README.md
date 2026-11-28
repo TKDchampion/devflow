@@ -356,19 +356,23 @@ Reply in the same Claude Code session so the original skill instructions and dec
 
 ### Models per stage
 
-Each stage pins its model in frontmatter, so you never switch models by hand. Start the session on Opus.
+Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `implement-lite` runs in a forked subagent, so it really runs on Sonnet.
 
 | Stage | Model |
 |---|---|
-| `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the architecture reviewer | Fable |
-| `implement`, `improve`, and the code, security, performance, and test reviewers | Opus |
-| `implement-lite` | Sonnet |
-| Everything else | Whichever model is active at that point |
+| `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the architecture reviewer | Opus, `xhigh` effort |
+| `implement`, `improve`, and the code, security, performance, and test reviewers | Opus, session effort |
+| `implement-lite` | Sonnet in a forked subagent, Sonnet's default effort |
+| Everything else | The session model |
+
+Decisions used to run on Fable. They now run on Opus at `xhigh` effort, which costs about half as much per token. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
 
 `plan` tags every plan with `實作模型：sonnet` or `opus` based on that plan's own difficulty, and `develop` routes it to `implement-lite` or `implement`:
 
-- **`sonnet`**: follows an existing pattern, touches a small listed area, and leaves no design judgment open.
-- **`opus`**: crosses modules, involves concurrency or shared state, data migration, security, or a public contract, or still needs judgment. This is the choice when unsure.
+- **`sonnet`**: the default for every plan, large or small. `plan` writes each one precisely enough that no design judgment is left to the implementer.
+- **`opus`**: only plans that implement concurrency or shared mutable state, a data migration, or security-sensitive logic.
+
+Precision comes from planning on Opus at `xhigh`, reviewing every plan with Opus reviewers, and escalating to Opus when Sonnet finds a plan harder than tagged.
 
 You can change a tag when approving the plan set. A plan only ever escalates from Sonnet to Opus: when `implement-lite` finds the plan harder than tagged, or when the plan gets a 🔴 red review. If your organization's `availableModels` excludes a pinned model, that pin is skipped without an error.
 
@@ -518,7 +522,7 @@ The external skill that replaces `devflow:<skill>` must be named `devflow-<skill
 | Branching | `devflow-branch` | Stay on the current branch |
 | Commit and commit message | `devflow-commit` | Follow the repository's convention; `git commit -F` |
 | Specialist review selection | `devflow-review-routing` | Security, performance, or test review chosen from risk and diff |
-| Routine implementation on the cheaper model | `devflow-implement-lite` | Same procedure as `implement`, on Sonnet |
+| Implementation on the cheaper model | `devflow-implement-lite` | Same procedure as `implement`, on Sonnet |
 | Any other step | `devflow-<skill>`, for example `devflow-review` | That skill's built-in procedure |
 
 Generic skills such as `commit`, `review`, or `plan` never replace a devflow step; only a deliberately named `devflow-*` skill does.

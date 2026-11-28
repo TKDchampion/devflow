@@ -57,7 +57,12 @@ Skills and reviewer agents pin their own models, so never switch models yourself
 
 1. Check external overrides first, using "The implement-lite fallback" in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`. If `devflow-implement` is available and `devflow-implement-lite` is not, invoke `devflow:implement` for every plan whatever its tag.
 2. Otherwise route by the approved `實作模型` tag: `sonnet` → `devflow:implement-lite`; `opus`, or a missing or unclear tag → `devflow:implement`.
-3. If `devflow:implement-lite` stops because the plan is harder than its tag, continue the same plan with `devflow:implement`. This needs no new plan-set approval unless the scope has to grow.
+3. `devflow:implement-lite` runs in a forked subagent on Sonnet that cannot see this conversation. Pass it everything the `Implement-lite contract` in `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` lists, copying the plan entry in full rather than summarizing it. Wait for its `Implement-lite 結果`, show it to the user, and continue by its status:
+   - `完成`: continue with `devflow:validate` in this conversation.
+   - `需升級`: continue the same plan with `devflow:implement`, and tell it which edits already exist. This needs no new plan-set approval.
+   - `需重新決策`: stop and return to `devflow:tradeoff`, as in workflow step 14.
+   - `改走 implement`: invoke `devflow:implement` for the plan and say the `sonnet` tag was not applied.
+   - `阻塞`: supply what is missing and invoke `devflow:implement-lite` again, or ask the user when only the user can resolve it.
 
 Never move a plan from `opus` to `sonnet` on your own. Whenever a plan runs on a different skill than its tag selects, say so and why in the progress update.
 
