@@ -91,7 +91,13 @@ Each plan is an ordered, independently reviewable and committable unit. Approval
 
 ## Implement-lite contract
 
-`devflow:implement-lite` runs in a forked subagent that cannot see the conversation. `devflow:develop` passes it the complete approved plan entry with every field above, the selected solution, the plan-set approval status, the branch and starting `HEAD`, the completed plans with their commit hashes, and any pre-existing changes it must preserve. Its final message is this contract and nothing else:
+`devflow:implement-lite` runs in a forked subagent that cannot see the conversation. `devflow:develop` passes it the complete approved plan entry with every field above, the selected solution, the plan-set approval status, the branch and starting `HEAD`, the completed plans with their commit hashes, and any pre-existing changes it must preserve. It also passes the decision rationale under a `決策理由` heading:
+
+- Why the selected option was chosen, and which options were rejected and why, from `devflow:tradeoff`
+- Constraints and user answers from `devflow:analyze` and `devflow:grill` that the plan depends on
+- When no tradeoff ran, say so and give the analysis constraints instead
+
+Its final message is this contract and nothing else:
 
 ```text
 Implement-lite 結果

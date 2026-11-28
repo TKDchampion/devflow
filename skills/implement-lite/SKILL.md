@@ -1,7 +1,7 @@
 ---
 name: implement-lite
 description: Implement exactly one active plan that the approved plan set tags `實作模型：sonnet`, on a cheaper model in a forked subagent. Use only when devflow:develop routes a fully specified plan here with the complete plan in the arguments; every other plan goes to devflow:implement.
-argument-hint: <complete approved plan entry, selected solution, approval status, branch and starting HEAD, completed plans, changes to preserve>
+argument-hint: <complete approved plan entry, selected solution, 決策理由, approval status, branch and starting HEAD, completed plans, changes to preserve>
 model: sonnet
 context: fork
 background: false
@@ -31,6 +31,7 @@ This skill is `devflow:implement` on a cheaper model. Read `${CLAUDE_PLUGIN_ROOT
 
 - Run its "Before editing" checks against the arguments and the repository, not the conversation. Check the branch and `HEAD` with Git, and confirm each dependency plan from the commit history. If the arguments do not say the plan set is approved, or lack the plan's scope or acceptance criteria, change nothing and report `狀態：阻塞` with what is missing.
 - Where it says to return to `devflow:tradeoff` or route to validation, do not invoke any skill. Stop and report; `devflow:develop` takes the next step in the main conversation.
+- Treat the `決策理由` in the arguments as binding. Follow the reasons the selected option was chosen, and do not reintroduce a rejected option or break a listed constraint. If the plan cannot be done without contradicting them, stop and report `狀態：需重新決策`. If the arguments have no `決策理由`, report `狀態：阻塞`.
 - Do not invoke other devflow skills, and do not stage or commit.
 
 ## Stop when the plan needs Opus

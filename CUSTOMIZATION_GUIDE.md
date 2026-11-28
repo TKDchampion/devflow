@@ -434,7 +434,8 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 它是唯一用 `context: fork` 和 `background: false` 的 Skill，在獨立的 Sonnet subagent 裡執行，`develop` 會等它完成。fork 看不到主對話也不能詢問使用者，所以：
 
-- `develop` 要把完整的計畫內容、已選方案、核准狀態、分支與起始 `HEAD`、已完成的計畫，以及要保留的既有修改放進參數。缺少必要資訊時，它不修改任何檔案，回報 `阻塞`。
+- `develop` 要把完整的計畫內容、已選方案、`決策理由`、核准狀態、分支與起始 `HEAD`、已完成的計畫，以及要保留的既有修改放進參數。`決策理由` 包含選擇這個方案的原因、被排除的方案與原因，以及 `analyze`、`grill` 留下的限制和使用者回答。缺少必要資訊時，它不修改任何檔案，回報 `阻塞`。
+- fork 必須遵守 `決策理由`：不能重新引入被排除的方案，也不能違反列出的限制；做不到時回報 `需重新決策`。
 - `implement` 中「回到 `devflow:tradeoff`」或「交給驗證」的地方，在 fork 裡一律改成停下來回報，由 `develop` 在主對話裡接手。
 - 最後一則訊息必須是 `gate-contracts.md` 的 `Implement-lite 結果`，狀態為 `完成`、`需升級`、`需重新決策`、`改走 implement` 或 `阻塞`。
 
