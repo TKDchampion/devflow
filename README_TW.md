@@ -353,7 +353,7 @@ B
 
 ### 各階段使用的模型
 
-每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`implement-lite` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。
+每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`develop` 每一回合開始時都會檢查，主對話低於 Opus 時會停下來，等你用 `/model opus` 切換。`implement-lite` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。
 
 | 階段 | 模型 |
 | --- | --- |

@@ -20,7 +20,7 @@ Emit this contract before analysis at workflow start, again after risk routing, 
 下一步：...
 ```
 
-Fill `模型` with the exact model ID from your own system prompt for work in the main conversation, and with the model ID that the fork or agent reported for delegated work. Add the pinned effort only as `設定 effort：<level>`, since a model cannot observe its own effort level. Never guess a model ID; write `未回報` when a delegated result does not state one.
+Fill `模型` for work in the main conversation with the `模型` value from the latest `模型檢查` (`scripts/session-model.mjs`, run by `devflow:develop`'s model guard), and for delegated work with the model ID that the fork or agent reported. Never fill the main conversation's model from your own belief, frontmatter, or `model-routing.md`; a model can misreport itself. Add the pinned effort only as `設定 effort：<level>`, since a model cannot observe its own effort level. Never guess a model ID; write `未回報` when a delegated result does not state one.
 
 Use `[x]` for complete, `[>]` for active, `[ ]` for pending, `[!]` for blocked, and `[-]` for a justified skip. Do not mark a stage complete until its required evidence exists.
 

@@ -356,7 +356,7 @@ Reply in the same Claude Code session so the original skill instructions and dec
 
 ### Models per stage
 
-Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `implement-lite` runs in a forked subagent, so it really runs on Sonnet.
+Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. `implement-lite` runs in a forked subagent, so it really runs on Sonnet.
 
 | Stage | Model |
 |---|---|

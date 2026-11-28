@@ -14,7 +14,7 @@ devflow spends the deepest reasoning on decisions, a strong model on review and 
 
 How a model pin takes effect depends on where the skill runs:
 
-- **Main conversation (every skill except `implement-lite`)**: a skill's `model` applies only when you type it as `/name`, and lasts until the turn ends. When `devflow:develop` or Claude invokes the skill, the session model is kept. `develop` invokes every stage, so start the session on Opus; then the decision stages, `implement`, `improve`, `validate`, `verify`, and `checkpoint` all run on Opus.
+- **Main conversation (every skill except `implement-lite`)**: a skill's `model` applies only when you type it as `/name`, and lasts until the turn ends. When `devflow:develop` or Claude invokes the skill, the session model is kept. `develop` invokes every stage, so start the session on Opus; then the decision stages, `implement`, `improve`, `validate`, `verify`, and `checkpoint` all run on Opus. `develop`'s model guard enforces this: at the start of every workflow turn it reads the model that actually replied from the session transcript (`scripts/session-model.mjs`) and stops unless it is Opus, Fable, or Mythos.
 - **Forked subagent (`implement-lite`)**: `context: fork` runs `implement-lite` in its own subagent, so `model: sonnet` applies however it is invoked. The fork cannot see the conversation. `develop` passes it the complete plan, and only its `Implement-lite 結果` comes back (see `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`). Validation, verification, and checkpoint then run in the main conversation on the session model.
 - **Reviewer agents**: they run in their own context on their own model, so they never change the main conversation's model.
 

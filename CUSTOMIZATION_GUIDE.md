@@ -66,7 +66,8 @@ devflow/
 │   └── hooks.json
 ├── scripts/
 │   ├── format-after-edit.mjs
-│   └── list-overrides.mjs
+│   ├── list-overrides.mjs
+│   └── session-model.mjs
 ├── README.md
 └── CUSTOMIZATION_GUIDE.md
 ```
@@ -266,7 +267,7 @@ allowed-tools: Read, Grep, Glob
 
 維護時要注意的行為：
 
-- **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`validate`、`verify`、`checkpoint` 也在主對話裡，同樣跑在 session 模型上。
+- **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`validate`、`verify`、`checkpoint` 也在主對話裡，同樣跑在 session 模型上。`develop` 的 Model guard 每一回合開始時會用 `scripts/session-model.mjs` 從 session transcript 讀出實際回覆的模型，不是 Opus、Fable 或 Mythos 就停下來，請使用者切換；讀不到時要使用者從模型選單確認。
 - **`implement-lite` 在 fork 裡執行**：`context: fork` 讓它的 `model: sonnet` 確實生效。fork 看不到主對話，所以 `develop` 要把完整的計畫內容放進參數；fork 只交回 `Implement-lite 結果`（格式在 `gate-contracts.md`），`develop` 再依其中的狀態繼續。fork 沒有設定 effort 時，使用 Sonnet 的預設值。
 - **每個 plan 的實作模型由 `plan` 決定**：`執行計畫組` 的 `實作模型` 欄位是 `sonnet` 或 `opus`，`develop` 依此呼叫 `implement-lite` 或 `implement`。使用者核准時可以改。
 - **只會升級不會降級**：`implement-lite` 發現 plan 比標記的困難時會停下，改由 `implement` 接手；🔴 紅燈後的修正一律走 `opus`。
@@ -824,6 +825,7 @@ devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標�
 - **閘門留在呼叫端**：`branch`、`commit`、`review-routing` 只負責「怎麼做」；計畫核准由 `develop`、commit 確認與 patch identity 驗證由 `checkpoint` 負責。這樣即使步驟被替換，人工確認與 commit 前後的 identity 檢查仍然有效。調整流程時不要把這些閘門搬進可被覆蓋的動作 skill。
 - **改動呼叫方式時同步更新契約**：`branch` 與 `commit` 以 `propose`／`apply` 兩種模式被呼叫。改了模式或回傳內容，要同步更新 `references/skill-overrides.md` 的契約表與 `examples/skill-overrides/`，否則既有的外部 skill 會接不上。
 - `scripts/list-overrides.mjs` 掃描個人（`CLAUDE_CONFIG_DIR` 或 `~/.claude`）與專案的 `.claude/skills/devflow-*`，供 `/devflow:overrides` 顯示；managed 與其他 plugin 提供的覆蓋只能從可用 skill 清單看到。腳本一律以 exit code 0 結束，因為 skill 的 `` !`command` `` 注入只要指令失敗，整個 skill 就不會載入。
+- `scripts/session-model.mjs` 依 session id 找到 `CLAUDE_CONFIG_DIR`（或 `~/.claude`）`/projects/*/<session id>.jsonl`，讀出最後一則主對話回覆的 `model`，供 `develop` 的 Model guard 判斷是否為 Opus 以上。它讀的是 Claude Code 寫下的紀錄，不是模型的自我回報；同樣一律以 exit code 0 結束。
 
 ## Hooks：自動事件
 

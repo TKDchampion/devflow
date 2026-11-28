@@ -3,7 +3,7 @@ name: develop
 description: Run the complete risk-based development quality-gate workflow for a software change. Use only when the user explicitly invokes the development workflow and wants analysis, solution trade-offs, implementation, validation, verification, and independent review coordinated end to end.
 argument-hint: <development request>
 disable-model-invocation: true
-allowed-tools: Read, Grep, Glob
+allowed-tools: Read, Grep, Glob, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/session-model.mjs:*)
 ---
 
 # Develop
@@ -15,6 +15,18 @@ If an external skill named `devflow-develop` is available — listed as `devflow
 Coordinate the request `$ARGUMENTS` through visible, proportionate quality gates. If `$ARGUMENTS` is empty, use the user's latest concrete development request.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/risk-model.md`, `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/tool-strategy.md`, `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before routing. Apply the response style to every interim and final user-facing message, including delegated agent results.
+
+## Model guard
+
+The main conversation must run on Opus or a stronger model (Opus, Fable, or Mythos), because the decision stages, validation, and every gate run here. Check it with this command, never from your own belief about which model you are:
+
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/session-model.mjs --session ${CLAUDE_SESSION_ID}`
+
+It reads the model that produced the latest reply from the session transcript. Run it as the first action of the initial turn and of every later turn that continues this workflow, before any analysis, edit, staging, or commit.
+
+- `判定：通過`: continue. Use its `模型` value for the main conversation's `模型` line in the progress contract.
+- `判定：不通過`: stop and do nothing else this turn. Show the `模型檢查` result, and tell the user to switch with `/model opus` or the model selector below the input box, then reply to continue. Do not offer to continue on the weaker model.
+- `判定：無法判定`: stop the same way. Ask the user to confirm from the model selector that the session runs on Opus or higher, and continue only after an explicit reply confirming it. Never substitute your own claim about your model.
 
 ## Visible progress
 
