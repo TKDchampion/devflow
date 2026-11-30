@@ -340,8 +340,8 @@ Reply in the same Claude Code session so the original skill instructions and dec
 | `plan` | Split work into independently reviewable/committable plans and wait for approval of the whole set | No |
 | `implement` | Implement exactly one approved plan (Opus) | Yes |
 | `implement-lite` | Implement one approved plan tagged `實作模型：sonnet` (Sonnet) | Yes |
-| `validate` | Run lint, typecheck, tests, build | May fix in-scope failures |
-| `verify` | Start the system and observe actual behavior | Normally no |
+| `validate` | Run lint, typecheck, tests, build (Sonnet, forked) | No; reports failures for `develop` to fix |
+| `verify` | Start the system and observe actual behavior (Sonnet, forked) | No; reports failures for `develop` to fix |
 | `review` | Review one plan's staged diff and emit a red/yellow/green signal | No |
 | `checkpoint` | Isolate and stage the plan diff, then commit once the review gate passes | Stages / commits |
 | `security-review` | Security and attack-path review | No |
@@ -356,13 +356,13 @@ Reply in the same Claude Code session so the original skill instructions and dec
 
 ### Models per stage
 
-Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. `implement-lite` runs in a forked subagent, so it really runs on Sonnet.
+Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. `implement-lite`, `validate`, and `verify` run in forked subagents, so they really run on Sonnet. `validate` and `verify` never edit code: they report, and `develop` fixes any failure in the main conversation on Opus, then runs them again. Their test logs and browser steps stay in the fork instead of filling the main conversation.
 
 | Stage | Model |
 |---|---|
 | `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the architecture reviewer | Opus, `xhigh` effort |
 | `implement`, `improve`, and the code, security, performance, and test reviewers | Opus, session effort |
-| `implement-lite` | Sonnet in a forked subagent, Sonnet's default effort |
+| `implement-lite`, `validate`, `verify` | Sonnet in a forked subagent, Sonnet's default effort |
 | Everything else | The session model |
 
 Decisions used to run on Fable. They now run on Opus at `xhigh` effort, which costs about half as much per token. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
@@ -523,6 +523,7 @@ The external skill that replaces `devflow:<skill>` must be named `devflow-<skill
 | Commit and commit message | `devflow-commit` | Follow the repository's convention; `git commit -F` |
 | Specialist review selection | `devflow-review-routing` | Security, performance, or test review chosen from risk and diff |
 | Implementation on the cheaper model | `devflow-implement-lite` | Same procedure as `implement`, on Sonnet |
+| Checks and runtime verification | `devflow-validate`, `devflow-verify` | Built-in procedure, inside the Sonnet fork; reports only, never edits code |
 | Any other step | `devflow-<skill>`, for example `devflow-review` | That skill's built-in procedure |
 
 Generic skills such as `commit`, `review`, or `plan` never replace a devflow step; only a deliberately named `devflow-*` skill does.

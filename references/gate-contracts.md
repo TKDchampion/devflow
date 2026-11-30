@@ -113,17 +113,62 @@ Implement-lite 結果
 未完成：<remaining work in this plan, or 無>
 ```
 
-## Validation contract
+## Validate contract
+
+`devflow:validate` runs in a forked subagent on Sonnet that cannot see the conversation and never edits code. `devflow:develop` and `devflow:improve` pass it:
+
+- The active plan's number, name, `範圍`, `驗收條件`, and `驗證方式`
+- The risk level and its reason from `devflow:analyze`
+- The files the plan changed, and the starting `HEAD` of the plan
+- Pre-existing changes it must leave alone, and failures already known before the plan started
+- For a rerun after a fix: the previous `驗證結果` and what was changed since
+
+Its final message is this contract and nothing else:
 
 ```text
 驗證結果
 計畫：...
+模型：<exact model ID from the fork's own system prompt>
 已執行指令：...
 通過：...
-失敗：...
+失敗：<command — 本次改動造成 | 原本已存在 | 環境限制 | Flaky | 無法判定 — key output line>
+修正建議：<for each introduced failure: file, failing assertion or message, likely cause; or 無>
 未執行：...
-狀態：通過 | 失敗 | 部分完成
-``` 
+狀態：通過 | 失敗 | 部分完成 | 阻塞
+```
+
+The caller acts on it in the main conversation:
+
+- `通過`: continue.
+- `失敗` with failures introduced by the change: fix them within the active plan's scope, then invoke `devflow:validate` again with the previous result. A fix that needs a design decision or scope outside the plan goes back to `devflow:tradeoff`.
+- `失敗` with only pre-existing, environmental, or flaky failures, or `部分完成`: show them to the user and record them; they do not block the plan unless its `驗收條件` depend on them.
+- `阻塞`: supply what is missing and invoke it again, or ask the user when only the user can resolve it.
+
+## Verify contract
+
+`devflow:verify` runs in a forked subagent on Sonnet that cannot see the conversation, cannot ask the user, and never edits code. `devflow:develop` and `devflow:improve` pass it:
+
+- The active plan's number, name, `範圍`, `驗收條件`, and `Runtime 驗證`
+- The changed behavior and the files the plan changed
+- How to run the system, when the conversation established it beyond the project's own instructions
+- Any external action the user explicitly authorized for this verification, quoted; otherwise `無`
+- For a rerun after a fix: the previous `Runtime 驗證結果` and what was changed since
+
+Its final message is this contract and nothing else:
+
+```text
+Runtime 驗證結果
+計畫：...
+模型：<exact model ID from the fork's own system prompt>
+情境：<scenario — 預期 — 實際 — 證據 — 通過 | 失敗 | 部分完成 | 已跳過（附原因）>
+假設：<acceptance criteria the fork derived itself, or 無>
+修正建議：<for each failed scenario: likely cause and where; or 無>
+需要使用者：<authorization or input only the user can give, or 無>
+殘留：<processes or data it could not clean up, with command, PID, and port; or 無>
+狀態：通過 | 失敗 | 部分完成 | 已跳過（附原因） | 阻塞
+```
+
+The caller acts on it in the main conversation the same way as on `驗證結果`. It accepts `通過` only when every scenario has concrete evidence, asks the user for anything under `需要使用者` and reruns the affected scenarios after an explicit yes, and stops anything under `殘留` before continuing.
 
 ## Review contract
 

@@ -21,7 +21,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-
 4. If a fix requires a different architecture, dependency, public contract, migration strategy, or other meaningful decision, stop and return to `devflow:tradeoff` for explicit user selection.
 5. Keep fixes minimal and add regression tests for corrected behavior.
 6. Optionally use Claude Code's bundled `/simplify` only after correctness findings are settled and only for the current change target.
-7. Invoke `devflow:validate` again, then repeat runtime verification affected by the edits.
+7. Invoke `devflow:validate` again, then `devflow:verify` for the runtime scenarios affected by the edits. Both run in Sonnet forks that cannot see this conversation and never edit code, so pass them the arguments in the `Validate contract` and `Verify contract` of `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, including their previous results and what you changed. Fix any introduced failure here, then invoke the same skill again.
 8. Return to `devflow:checkpoint`. It must safely restage the active plan, establish a new patch identity, and rerun all affected specialist and correctness reviews. Any previous traffic-light signal is invalid after an edit.
 
 Return `改善結果` with fixed, rejected, deferred, and re-check-required items. Do not hide residual findings.

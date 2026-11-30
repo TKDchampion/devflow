@@ -248,7 +248,7 @@ allowed-tools: Read, Grep, Glob
 - `disable-model-invocation`：設為 `true` 時，要求使用者明確呼叫，而不是由模型自行觸發。
 - `model`：這個 Skill 使用的模型（`fable`、`opus`、`sonnet`、`haiku` 或完整 model ID）。只有使用者自己輸入 `/name` 時才會生效，並維持到當前回合結束；由 Claude 或其他 Skill（例如 `develop`）呼叫時，沿用 session 模型。搭配 `context: fork` 時，它是 fork 出來的 subagent 的模型，不論誰呼叫都會生效。
 - `effort`：這個 Skill 執行時的 effort（`low`、`medium`、`high`、`xhigh`、`max`）。不論誰呼叫都會套用，維持到當前回合結束。未設定時沿用 session 的 effort；環境變數 `CLAUDE_CODE_EFFORT_LEVEL` 會覆蓋這個設定。
-- `context`：設為 `fork` 時，Skill 在獨立的 subagent 裡執行。它看不到主對話，只拿到 Skill 內容與參數，最後一則訊息就是交回呼叫端的結果，也不能詢問使用者。目前只有 `implement-lite` 使用。
+- `context`：設為 `fork` 時，Skill 在獨立的 subagent 裡執行。它看不到主對話，只拿到 Skill 內容與參數，最後一則訊息就是交回呼叫端的結果，也不能詢問使用者。目前 `implement-lite`、`validate`、`verify` 使用。
 - `background`：搭配 `context: fork` 使用。設為 `false` 時，呼叫端會等 fork 完成再繼續；預設 `true` 會在背景執行。
 
 ### 模型配置
@@ -260,15 +260,18 @@ allowed-tools: Read, Grep, Glob
 | 決策 | `analyze`、`grill`、`architecture`、`tradeoff`、`plan`、`architecture-reviewer` agent | `opus` | `xhigh` |
 | 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
 | 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
+| 自動化檢查與 runtime 驗證 | `validate`、`verify`（`context: fork`） | `sonnet` | 未設定 |
 | 審查 | `code-reviewer`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
-| 其餘 | `develop`、`validate`、`verify`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
+| 其餘 | `develop`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
 
 決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。
 
 維護時要注意的行為：
 
-- **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`validate`、`verify`、`checkpoint` 也在主對話裡，同樣跑在 session 模型上。`develop` 的 Model guard 每一回合開始時會用 `scripts/session-model.mjs` 從 session transcript 讀出實際回覆的模型，不是 Opus、Fable 或 Mythos 就停下來，請使用者切換；讀不到時要使用者從模型選單確認。
+- **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`checkpoint`、`finish` 與檢查失敗後的修正也在主對話裡，同樣跑在 session 模型上。`develop` 的 Model guard 每一回合開始時會用 `scripts/session-model.mjs` 從 session transcript 讀出實際回覆的模型，不是 Opus、Fable 或 Mythos 就停下來，請使用者切換；讀不到時要使用者從模型選單確認。
 - **`implement-lite` 在 fork 裡執行**：`context: fork` 讓它的 `model: sonnet` 確實生效。fork 看不到主對話，所以 `develop` 要把完整的計畫內容放進參數；fork 只交回 `Implement-lite 結果`（格式在 `gate-contracts.md`），`develop` 再依其中的狀態繼續。fork 沒有設定 effort 時，使用 Sonnet 的預設值。
+- **`validate`、`verify` 也在 fork 裡執行，而且不修改程式碼**：它們跑在 Sonnet 上，只回報 `驗證結果`、`Runtime 驗證結果`。失敗時由 `develop`（或 `improve`）在主對話修正，再重新呼叫。參數與回報格式在 `gate-contracts.md` 的 `Validate contract`、`Verify contract`。這樣做主要是讓測試 log 和瀏覽器操作留在 fork 裡，主對話之後每一步不必重送這些內容。
+- **其餘主對話 Skill 刻意不設定 `model` 和 `effort`**：`develop` 呼叫時 `model` 不會生效，而使用者直接輸入 `/devflow:checkpoint` 這類關卡時反而會生效，繞過 `develop` 的 Model guard。`effort` 會維持到回合結束，`develop` 常在同一回合跑完實作、檢查和 checkpoint，在某一步調低 effort 會影響後面的 review 與 commit 關卡。
 - **每個 plan 的實作模型由 `plan` 決定**：`執行計畫組` 的 `實作模型` 欄位是 `sonnet` 或 `opus`，`develop` 依此呼叫 `implement-lite` 或 `implement`。使用者核准時可以改。
 - **只會升級不會降級**：`implement-lite` 發現 plan 比標記的困難時會停下，改由 `implement` 接手；🔴 紅燈後的修正一律走 `opus`。
 - **外部覆蓋優先於標記**：只有 `devflow-implement`、沒有 `devflow-implement-lite` 時，所有 plan 都走 `implement`。見「Skill 退讓原則與外部覆蓋」。
@@ -433,7 +436,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 `implement` 的 Sonnet 版本，處理標記為 `實作模型：sonnet` 的 plan。它不複製實作規則，而是讀取並遵循 `skills/implement/SKILL.md`，所以實作規則只需要改 `implement` 一處。
 
-它是唯一用 `context: fork` 和 `background: false` 的 Skill，在獨立的 Sonnet subagent 裡執行，`develop` 會等它完成。fork 看不到主對話也不能詢問使用者，所以：
+它和 `validate`、`verify` 一樣用 `context: fork` 和 `background: false`，在獨立的 Sonnet subagent 裡執行，`develop` 會等它完成。fork 看不到主對話也不能詢問使用者，所以：
 
 - `develop` 要把完整的計畫內容、已選方案、`決策理由`、核准狀態、分支與起始 `HEAD`、已完成的計畫，以及要保留的既有修改放進參數。`決策理由` 包含選擇這個方案的原因、被排除的方案與原因，以及 `analyze`、`grill` 留下的限制和使用者回答。缺少必要資訊時，它不修改任何檔案，回報 `阻塞`。
 - fork 必須遵守 `決策理由`：不能重新引入被排除的方案，也不能違反列出的限制；做不到時回報 `需重新決策`。
@@ -459,14 +462,17 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 它會從專案指示、package scripts、build files、CI 與文件尋找正式命令，不會自行虛構成功結果。
 
-失敗時會區分：
+它用 `context: fork`、`model: sonnet` 執行，看不到主對話也不能詢問使用者，所以 `develop` 和 `improve` 要依 `gate-contracts.md` 的 `Validate contract` 傳入計畫、風險、改動檔案、起始 `HEAD`、要保留的既有修改與已知失敗。使用者直接輸入 `/devflow:validate` 時，它檢查相對 `HEAD` 的未 commit 改動。
+
+它不修改任何檔案，也不用 `git stash` 之類會動到工作目錄的指令比較。失敗時會區分：
 
 - 本次改動造成。
 - 原本已存在。
 - 環境限制。
 - Flaky test。
+- 無法判定。
 
-最後輸出 `驗證結果`，狀態是通過、失敗或部分完成。
+本次改動造成的失敗附上 `修正建議`，由呼叫端在主對話修正後再呼叫一次。最後輸出 `驗證結果`，狀態是通過、失敗、部分完成或阻塞。
 
 專案特定命令應優先寫在該專案的 `.claude/CLAUDE.md`，不要硬編進通用 Plugin。
 
@@ -488,9 +494,13 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 要求先定義預期結果，再執行真實路徑並保留 screenshot、log、response、state transition 或 query result 等證據。
 
-禁止未經授權使用 production credential、修改 production、發送真實訊息、收費或執行不可逆外部操作。
+它和 `validate` 一樣用 Sonnet fork 執行、不修改程式碼，參數依 `gate-contracts.md` 的 `Verify contract`。fork 不能詢問使用者，所以：
 
-輸出 `Runtime 驗證結果`，狀態是通過、失敗、部分完成或已跳過（附原因）。
+- 禁止未經授權使用 production credential、修改 production、發送真實訊息、收費或執行不可逆外部操作。只有參數裡寫明使用者已授權的那一個動作可以執行；其他的跳過，寫在 `需要使用者`，由呼叫端詢問使用者後重跑。
+- 自己啟動的程序與暫存資料要清掉；清不掉的寫在 `殘留`，由呼叫端處理。
+- 沒有具體證據的情境不能標 `通過`。
+
+輸出 `Runtime 驗證結果`，狀態是通過、失敗、部分完成、已跳過（附原因）或阻塞。
 
 ### `skills/review/SKILL.md`
 
@@ -819,7 +829,7 @@ devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標�
   ```
 
 - **`implement-lite` 是唯一的例外**：它的段落多一層 fallback，不要用通用段落蓋掉。規則是：有 `devflow-implement-lite` 就用它；只有 `devflow-implement` 時，所有 plan 不論標記都走 `implement`，不使用 `implement-lite`；兩者都沒有才依 `實作模型` 標記路由。這條規則的出處是 `references/skill-overrides.md` 的「The implement-lite fallback」，`develop`、`implement-lite`、`overrides` 與 `scripts/list-overrides.mjs` 都依它運作，修改時要一起改。
-- **外部 skill 跑在被取代 Skill 所在的地方**：主對話 Skill 的外部覆蓋，在 `develop` 呼叫時跑在 session 模型上。`devflow-implement-lite` 則在 `devflow:implement-lite` 的 fork 裡以 Sonnet 執行，只看得到參數。它要交回時應交回 `devflow:implement-lite`，在同一個 fork 裡繼續；不要在 fork 裡呼叫 `devflow:implement`。外部 skill 不要設定 `model` 或 `context`。
+- **外部 skill 跑在被取代 Skill 所在的地方**：主對話 Skill 的外部覆蓋，在 `develop` 呼叫時跑在 session 模型上。`devflow-implement-lite`、`devflow-validate`、`devflow-verify` 則在被取代 Skill 的 fork 裡以 Sonnet 執行，只看得到參數、不能詢問使用者。它們要交回時應交回原本的 Skill，在同一個 fork 裡繼續，不要重新呼叫它（那會開一個看不到目前進度的新 fork）；`devflow-implement-lite` 也不要在 fork 裡呼叫 `devflow:implement`。`devflow-validate`、`devflow-verify` 不能修改程式碼。外部 skill 不要設定 `model` 或 `context`。
 - **想讓某個慣例可以被覆蓋，就把它做成獨立的 skill**。例如分支命名在 `branch`、commit message 在 `commit`、specialist review 的選擇在 `review-routing`。預設慣例直接寫在該 skill 裡，不另外放規則檔。
 - **外部覆蓋名稱刻意加上 `devflow-` 前綴**，避免使用者既有的 `commit`、`review` 等通用 skill 意外取代 devflow 步驟。plugin 內部的 skill 名稱因此可以維持簡短。
 - **閘門留在呼叫端**：`branch`、`commit`、`review-routing` 只負責「怎麼做」；計畫核准由 `develop`、commit 確認與 patch identity 驗證由 `checkpoint` 負責。這樣即使步驟被替換，人工確認與 commit 前後的 identity 檢查仍然有效。調整流程時不要把這些閘門搬進可被覆蓋的動作 skill。
@@ -909,6 +919,7 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改各階段模型 | 各 Skill 與 Agent frontmatter 的 `model` | `references/model-routing.md`、本文件「模型配置」、README |
 | 改實作模型的判斷或路由規則 | `references/model-routing.md` | `skills/plan`、`skills/develop`（Model routing）、`skills/implement-lite`、`gate-contracts.md`、README |
 | 改 `implement-lite` 的覆蓋 fallback | `references/skill-overrides.md` | `skills/develop`、`skills/implement-lite`、`skills/overrides`、`scripts/list-overrides.mjs`、README |
+| 改 `validate`／`verify` 的參數或回報格式 | `references/gate-contracts.md`（Validate／Verify contract） | `skills/validate`、`skills/verify`、`skills/develop`（Workflow 第 8 步）、`skills/improve`、`references/skill-overrides.md` 契約表 |
 | 改 `implement-lite` 的參數或回報格式 | `references/gate-contracts.md`（Implement-lite contract） | `skills/develop`（Model routing）、`skills/implement-lite`、`references/skill-overrides.md` 契約表、`examples/skill-overrides/devflow-implement-lite/` |
 | 改 User Decision Gate | `skills/tradeoff/SKILL.md`、`skills/plan/SKILL.md` | `skills/develop`、`gate-contracts.md` |
 | 改 plan commit gate | `skills/checkpoint/SKILL.md` | `skills/review`、`review-severity.md`、`skills/finish` |

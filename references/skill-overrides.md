@@ -30,7 +30,7 @@ Claude Code already resolves managed, personal, and project skills that share a 
 
 An override may handle part of the step and then hand back to the devflow skill, for example: "Check the ticket in Jira, then follow `devflow:commit`." When a devflow skill is invoked by its own override, it must not yield again; it follows its own file. This prevents a loop and lets an override extend the default instead of replacing it.
 
-Some devflow skills pin a model in frontmatter (see `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`). An override runs where the skill it replaces runs. An override of a main-conversation skill runs on the session model when `devflow:develop` invokes it. `devflow-implement-lite` runs inside the `devflow:implement-lite` fork on Sonnet. Leave `model` and `context` out of an override so it keeps devflow's choice.
+Some devflow skills pin a model in frontmatter (see `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`). An override runs where the skill it replaces runs. An override of a main-conversation skill runs on the session model when `devflow:develop` invokes it. `devflow-implement-lite`, `devflow-validate`, and `devflow-verify` run inside the fork of the skill they replace, on Sonnet: they see only the arguments, cannot ask the user, and hand back to that skill in the same fork rather than invoking it again. Leave `model` and `context` out of an override so it keeps devflow's choice.
 
 ## The implement-lite fallback
 
@@ -59,6 +59,9 @@ An override receives the same arguments as the skill it replaces and must return
 | `devflow-review-routing` | `checkpoint` | Return `Review 路由`: `執行` or `不執行` with a reason for security, performance, and test review, plus any additional reviewer agent to run. |
 | `devflow-plan` | `develop` | Return the `執行計畫組` contract, including an `實作模型` tag for every plan. A plan without a tag is implemented through `devflow:implement`. |
 | `devflow-implement-lite` | `develop`, through the `devflow:implement-lite` fork | Work only from the arguments, without asking the user. Implement the plan as `devflow-implement` would, stop with `需升級` when the plan is harder than its `sonnet` tag, and end with the `Implement-lite 結果` contract in `gate-contracts.md`, directly or by handing back to `devflow:implement-lite`. |
+
+| `devflow-validate` | `develop`, `improve`, through the `devflow:validate` fork | Work only from the arguments in the `Validate contract` in `gate-contracts.md`, without asking the user and without editing code. End with `驗證結果`, directly or by handing back to `devflow:validate`. |
+| `devflow-verify` | `develop`, `improve`, through the `devflow:verify` fork | Work only from the arguments in the `Verify contract` in `gate-contracts.md`, without asking the user and without editing code. Report any authorization it lacks under `需要使用者` instead of acting, and end with `Runtime 驗證結果`, directly or by handing back to `devflow:verify`. |
 
 For any other skill, the override returns the same contract the devflow skill documents, so the workflow can continue.
 

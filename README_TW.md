@@ -337,8 +337,8 @@ B
 | `plan`               | 切成多個可獨立 review／commit 的 plans 並等待整組核准 | 否                        |
 | `implement`          | 一次只實作一個已核准 plan（Opus）                     | 是                        |
 | `implement-lite`     | 實作標記為 `實作模型：sonnet` 的 plan（Sonnet）       | 是                        |
-| `validate`           | 執行 lint、typecheck、tests、build                    | 可能修正 in-scope failure |
-| `verify`             | 啟動系統並觀察實際行為                                | 原則上否                  |
+| `validate`           | 執行 lint、typecheck、tests、build（Sonnet fork）     | 否，失敗交由 `develop` 修正 |
+| `verify`             | 啟動系統並觀察實際行為（Sonnet fork）                 | 否，失敗交由 `develop` 修正 |
 | `review`             | 審查單一 plan 的 staged diff 並輸出紅黃綠 signal      | 否                        |
 | `checkpoint`         | 隔離並 stage plan diff，通過 review gate 後 commit    | Stage／commit             |
 | `security-review`    | 安全性與 attack path 審查                             | 否                        |
@@ -353,13 +353,13 @@ B
 
 ### 各階段使用的模型
 
-每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`develop` 每一回合開始時都會檢查，主對話低於 Opus 時會停下來，等你用 `/model opus` 切換。`implement-lite` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。
+每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`develop` 每一回合開始時都會檢查，主對話低於 Opus 時會停下來，等你用 `/model opus` 切換。`implement-lite`、`validate`、`verify` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。`validate` 和 `verify` 不修改程式碼，只回報結果；失敗時由 `develop` 在主對話用 Opus 修正，再重新執行。測試 log 與瀏覽器操作留在 fork 裡，不會塞進主對話。
 
 | 階段 | 模型 |
 | --- | --- |
 | `analyze`、`grill`、`architecture`、`tradeoff`、`plan` 與 architecture reviewer | Opus，effort `xhigh` |
 | `implement`、`improve` 與 code、security、performance、test reviewers | Opus，沿用 session effort |
-| `implement-lite` | Sonnet（fork 出來的 subagent），使用 Sonnet 預設 effort |
+| `implement-lite`、`validate`、`verify` | Sonnet（fork 出來的 subagent），使用 Sonnet 預設 effort |
 | 其餘 | session 模型 |
 
 決策階段原本使用 Fable，現在改用 Opus 搭配 `xhigh` effort，每個 token 的價格約為 Fable 的一半。要調整成本與品質的取捨，見 [`references/model-routing.md`](references/model-routing.md) 的「Tuning」。
@@ -520,6 +520,7 @@ devflow 的每個步驟都是一個 skill，而且每個 skill 都採**退讓原
 | Commit 與 commit message | `devflow-commit` | 沿用 repository 既有慣例，`git commit -F` |
 | 選擇 specialist review | `devflow-review-routing` | 依風險與 diff 內容選 security／performance／test |
 | 用較便宜的模型實作 plan | `devflow-implement-lite` | 與 `implement` 相同的流程，使用 Sonnet |
+| 自動化檢查與 runtime 驗證 | `devflow-validate`、`devflow-verify` | 內建流程，在 Sonnet fork 裡執行；只回報、不修改程式碼 |
 | 其他任何步驟 | `devflow-<skill>`，例如 `devflow-review` | 該 skill 的內建流程 |
 
 一般的 `commit`、`review`、`plan` 這類 skill 不會取代 devflow，只有刻意取 `devflow-` 開頭的才會，所以不會被無意間覆蓋。

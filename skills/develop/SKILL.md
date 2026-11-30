@@ -18,7 +18,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/risk-model.md`, `${CLAUDE_PLUGIN_ROOT}/re
 
 ## Model guard
 
-The main conversation must run on Opus or a stronger model (Opus, Fable, or Mythos), because the decision stages, validation, and every gate run here. Check it with this command, never from your own belief about which model you are:
+The main conversation must run on Opus or a stronger model (Opus, Fable, or Mythos), because the decision stages, fixes, and every gate run here. Check it with this command, never from your own belief about which model you are:
 
 `node ${CLAUDE_PLUGIN_ROOT}/scripts/session-model.mjs --session ${CLAUDE_SESSION_ID}`
 
@@ -30,7 +30,7 @@ It reads the model that produced the latest reply from the session transcript. R
 
 ## Visible progress
 
-Emit an initial `工作流程進度` contract before analysis, then emit a route-specific update after risk routing. Emit another update before every user decision, at the start and end of each plan, and before review and commit. Update the active marker as work advances. Never silently run several plans as one opaque implementation phase. Every update includes the `模型` line from the progress contract. Whenever the model changes from the previous update, such as a hand-off to the `implement-lite` fork, an escalation back to the main conversation, or a review by reviewer agents, say so in that update.
+Emit an initial `工作流程進度` contract before analysis, then emit a route-specific update after risk routing. Emit another update before every user decision, at the start and end of each plan, and before review and commit. Update the active marker as work advances. Never silently run several plans as one opaque implementation phase. Every update includes the `模型` line from the progress contract. Whenever the model changes from the previous update, such as a hand-off to the `implement-lite`, `validate`, or `verify` fork, an escalation back to the main conversation, or a review by reviewer agents, say so in that update.
 
 ## Non-negotiable decision gate
 
@@ -53,7 +53,7 @@ A recommendation, prior convention, or lack of objection is not user approval. D
 5. Invoke `devflow:plan` for every task. Split non-trivial work into the smallest useful ordered set of independently reviewable, committable plans. A truly indivisible LOW task may use one plan, but state why it cannot be split without creating artificial commits.
 6. Show the complete `執行計畫組` with `核准狀態：等待使用者`, then stop. Do not edit, stage, or commit until the user explicitly approves the plan set. Approval authorizes only the listed branch action, plan scopes, `實作模型` tags, and proposed commit messages; it does not authorize any `git commit`. If the user changes a tag while approving, use the changed tag.
 7. After approval and before the first plan, invoke `devflow:branch apply` with the approved branch action from the plan set's `分支` field. If it reports `阻塞`, stop and ask the user. Afterwards, confirm with `git branch --show-current` and `git rev-parse HEAD` that the approved branch is checked out, and record them as the workflow's starting point.
-8. Execute exactly one plan at a time. For the active plan only, invoke the implementing skill chosen under Model routing, then `devflow:validate`, then `devflow:verify` when observable behavior is required. Do not begin a later plan early.
+8. Execute exactly one plan at a time. For the active plan only, invoke the implementing skill chosen under Model routing, then `devflow:validate`, then `devflow:verify` when observable behavior is required. Both run in Sonnet forks that never edit code: pass them the arguments in the `Validate contract` and `Verify contract` of `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, show each result to the user, and act on it as that contract says. Fix introduced failures yourself in this conversation within the plan's scope, then invoke the same skill again. Do not begin a later plan early.
 9. Invoke `devflow:checkpoint` for the active plan. It must isolate and stage only that plan's changes, establish the exact patch identity, run every specialist review selected by `devflow:review-routing` and the independent correctness review against that same staged patch, emit the traffic-light result, and enforce the commit gate.
 10. On 🔴 紅燈, do not commit. Invoke `devflow:improve`, and use `devflow:implement` for any re-implementation in that correction cycle whatever the plan's tag. Then repeat affected validation and verification before a fresh checkpoint for that same plan. The checkpoint must rerun affected specialist and correctness reviews against the new patch identity. Limit this loop to two correction cycles; after that, report the blocker.
 11. On 🟡 黃燈, show the findings, proposed commit message, and `Commit 確認`, then stop. Commit only on a later user turn that explicitly accepts the listed residual risks and confirms that exact patch.
@@ -65,7 +65,7 @@ A recommendation, prior convention, or lack of objection is not user approval. D
 
 ## Model routing
 
-Skills and reviewer agents pin their own models, so never switch models yourself. Your only routing decision is which implementing skill runs the active plan. Follow `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`:
+Skills and reviewer agents pin their own models, so never switch models yourself. `devflow:validate` and `devflow:verify` always run in Sonnet forks and need no routing. Your only routing decision is which implementing skill runs the active plan. Follow `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`:
 
 1. Check external overrides first, using "The implement-lite fallback" in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`. If `devflow-implement` is available and `devflow-implement-lite` is not, invoke `devflow:implement` for every plan whatever its tag.
 2. Otherwise route by the approved `實作模型` tag: `sonnet` → `devflow:implement-lite`; `opus`, or a missing or unclear tag → `devflow:implement`.
