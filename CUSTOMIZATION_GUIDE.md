@@ -49,6 +49,7 @@ devflow/
 ├── agents/
 │   ├── architecture-reviewer.md
 │   ├── code-reviewer.md
+│   ├── finding-verifier.md
 │   ├── security-reviewer.md
 │   ├── performance-reviewer.md
 │   └── test-reviewer.md
@@ -57,6 +58,7 @@ devflow/
 │   ├── gate-contracts.md
 │   ├── model-routing.md
 │   ├── review-severity.md
+│   ├── review-playbook.md
 │   ├── response-style.md
 │   ├── skill-overrides.md
 │   └── tool-strategy.md
@@ -261,7 +263,7 @@ allowed-tools: Read, Grep, Glob
 | 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
 | 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
 | 自動化檢查與 runtime 驗證 | `validate`、`verify`（`context: fork`） | `sonnet` | 未設定 |
-| 審查 | `code-reviewer`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
+| 審查 | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
 | 其餘 | `develop`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
 
 決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。
@@ -508,7 +510,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 在 Validate 後審查單一 plan 的實際 staged diff。
 
-優先使用 Claude Code 內建 `/code-review` 或 `/review`；無法使用或 target 不合適時，委派 `devflow:code-reviewer`。
+委派 `devflow:code-reviewer`，並把 `references/review-playbook.md` 與 `references/review-severity.md` 的路徑傳給它；有 P0/P1 finding 時再委派 `devflow:finding-verifier` 獨立驗證。`devflow:code-reviewer` 無法使用時，才改用能審查同一個 staged target 的內建 `/code-review`，並註明沒有套用 playbook 與信心分數。
 
 必須檢查 `git diff --cached --binary --full-index` 的檔案清單、stat、完整 patch 與必要的周邊程式，並確認 diff 只屬於當前 plan。Review target 以 base commit OID 和 staged index-tree OID 綁定，包含路徑、mode 與 binary 內容。檢查內容包括：
 
@@ -517,18 +519,21 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 - Compatibility 和 concurrency。
 - Performance 和 maintainability。
 - Test coverage。
+- 有具體觸發方式的潛在問題（今天的呼叫端不會觸發，但下一個呼叫者會踩到且安靜失效）。
 
-只回報有執行路徑、證據與具體修正方式的 finding，不在這個 Gate 直接修改程式。結果必須包含：
+每條 finding 都有 0～100 的 `信心`：80 以上是確認的發現，影響燈號；50～79 列在 `需確認`，本身不影響燈號，但 P0/P1 的需確認至少黃燈；低於 50 不列。
+
+只回報有觸發方式、執行路徑、證據與具體修正方式的 finding，不在這個 Gate 直接修改程式。結果必須包含：
 
 - 🟢 綠燈：程式碼可提交，但仍須停止並等待人工確認。
 - 🟡 黃燈：停止並等使用者決定修正或接受風險。
 - 🔴 紅燈：禁止 commit，修正、重新驗證與 review。
 
-每個 finding 使用獨立小節，列出位置、問題、影響、證據與建議。有足夠脈絡且修法明確時，再加上 `參考修改（尚未套用）` 的最小 diff 或 code block；程式碼範例不可取代 Improve、Validation 與重新 Review。
+每個 finding 使用獨立小節，列出位置、觸發、問題、影響、今天會發生嗎、證據、建議、信心與需確認。有足夠脈絡且修法明確時，再加上 `參考修改（尚未套用）` 的最小 diff 或 code block；程式碼範例不可取代 Improve、Validation 與重新 Review。
 
 如果 review 後又修改、重新 staging，或 patch identity 改變，原 signal 失效。若內建 review 與 plugin reviewer 都無法使用，回報 🔴 紅燈／`阻塞`，不可由 implementer 自我審查後放行。
 
-修改 review 項目時改此 Skill；修改等級時改 `references/review-severity.md`；修改 reviewer 人格與輸出細節時改 `agents/code-reviewer.md`。
+修改 review 流程時改此 Skill；修改追查方法時改 `references/review-playbook.md`；修改等級與信心規則時改 `references/review-severity.md`；修改 reviewer 人格與輸出細節時改 `agents/code-reviewer.md`。
 
 ### `skills/security-review/SKILL.md`
 
@@ -676,7 +681,13 @@ maxTurns: 24
 
 獨立資深 Code Reviewer。可使用 Bash 執行 `git status`、`git diff`、`git show` 等唯讀檢查，但不能修改檔案、安裝 dependency 或直接修復 finding。
 
-它以 P0～P3 回報位置、問題、影響、證據與建議，最後輸出通過、需要修改或阻塞。修法明確時會附上 `參考修改（尚未套用）` 的最小 diff 或 code block。
+它先讀 `references/review-playbook.md`，依閱讀順序與追查方法審查，附上每個追查方法一行的 `追查紀錄`；以 P0～P3 回報位置、觸發、問題、影響、今天會發生嗎、證據、建議、信心與需確認，把信心 80 以上與 50～79 的 finding 分開列，最後輸出通過、需要修改或阻塞。修法明確時會附上 `參考修改（尚未套用）` 的最小 diff 或 code block。
+
+### `agents/finding-verifier.md`
+
+[開啟 finding-verifier](agents/finding-verifier.md)
+
+唯讀驗證者。只拿到 P0/P1 finding 的位置、觸發、問題與影響，看不到原 reviewer 的推理與分數，獨立重走一次程式路徑，回傳成立／不成立／需確認與新的信心分數。它的結果取代原 reviewer 的分數；不成立的 finding 會移除並列出標題。
 
 ### `agents/security-reviewer.md`
 
@@ -783,18 +794,28 @@ HIGH hard triggers 包括：
 
 - P0：主動資料損失、安全 compromise 或全系統 outage；阻擋完成。
 - P1：正常使用下很可能發生的 correctness、安全、相容或可靠性失敗；阻擋完成。
-- P2：影響範圍有限但真實的缺陷、維護性或測試缺口。
+- P2：影響範圍有限但真實的缺陷、維護性或測試缺口，包含有具體觸發方式、會安靜失效或產生錯誤資料的潛在問題。
 - P3：非阻擋的清理或清晰度改善。
 
-同時排除純格式偏好、無執行路徑的猜測、無關既有問題和沒有證據的 finding。
+同時排除純格式偏好、工具已會抓到的問題、沒有具體觸發方式的猜測、無關既有問題和沒有證據的 finding。
+
+信心規則：80 以上是確認的發現；50～79 是需確認，本身不影響燈號，但 P0/P1 的需確認至少黃燈；低於 50 不列。P0/P1 變紅燈前先交給 `finding-verifier` 驗證。
 
 並將完整證據映射成 commit signal：
 
-- 🔴 紅燈：P0／P1、必要驗證失敗、acceptance mismatch 或無法安全審查；禁止 commit。
-- 🟡 黃燈：只有 P2／P3、非關鍵證據缺口或 residual risk；等待使用者修正，或接受風險並確認 commit。
-- 🟢 綠燈：實際 staged diff 已審查、必要驗證通過且無 actionable finding；仍須等待人工 commit confirmation。
+- 🔴 紅燈：確認的 P0／P1、必要驗證失敗、acceptance mismatch 或無法安全審查；禁止 commit。
+- 🟡 黃燈：確認的 P2／P3、P0／P1 的需確認、非關鍵證據缺口或 residual risk；等待使用者修正，或接受風險並確認 commit。
+- 🟢 綠燈：實際 staged diff 已審查、必要驗證通過，沒有確認的 finding 也沒有 P0／P1 的需確認（P2／P3 的需確認可以存在，但要列出）；仍須等待人工 commit confirmation。
 
 若要改變哪些 finding 會阻擋完成，需要同步檢查 `improve/SKILL.md` 和 `finish/SKILL.md`。
+
+### `references/review-playbook.md`
+
+[開啟 review-playbook](references/review-playbook.md)
+
+`code-reviewer` 的追查手冊：範圍、閱讀順序（核心檔案讀完整內容、Grep 所有呼叫端、往被呼叫端至少追一層、先自己審完再看 validation 證據）、14 個與語言無關的追查方法（介面、失敗與邊界、狀態與時序、資料契約、測試、一致性）、潛在問題的定義、finding 格式與好壞範例，以及「團隊常漏清單」。
+
+語言或框架專屬的追查項目（例如 React effect）不要放這裡，改用 `devflow-review` override 或專案自己的 reviewer。每次有問題被別人抓到、review 沒抓到時，在「團隊常漏清單」補一行。
 
 ### `references/tool-strategy.md`
 
@@ -806,7 +827,7 @@ HIGH hard triggers 包括：
 |---|---|---|
 | Repository exploration | Explore agent | Read、Grep、Glob |
 | Runtime verification | `/verify` 或 `/run` | `devflow:verify` |
-| Correctness review | `/code-review` 或 `/review` | `devflow:code-reviewer` |
+| Correctness review | `devflow:code-reviewer`（P0/P1 再經 `devflow:finding-verifier`） | `/code-review` 或 `/review`（不套用 playbook 與信心分數） |
 | Security review | `/security-review` | `devflow:security-reviewer` |
 | Performance review | 獨立 Reviewer | `devflow:performance-reviewer` |
 | Cleanup | `/simplify` | `devflow:improve` |
@@ -924,7 +945,8 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改 User Decision Gate | `skills/tradeoff/SKILL.md`、`skills/plan/SKILL.md` | `skills/develop`、`gate-contracts.md` |
 | 改 plan commit gate | `skills/checkpoint/SKILL.md` | `skills/review`、`review-severity.md`、`skills/finish` |
 | 改輸出格式 | `references/gate-contracts.md` | 所有讀寫該 contract 的 Skills |
-| 改 Review 嚴重程度 | `references/review-severity.md` | `skills/improve`、`skills/finish`、Reviewer Agents |
+| 改 Review 嚴重程度或信心規則 | `references/review-severity.md` | `skills/review`、`skills/improve`、`skills/finish`、`gate-contracts.md`、Reviewer Agents |
+| 改 Review 追查方法 | `references/review-playbook.md` | `agents/code-reviewer.md`、`skills/review` |
 | 新增 Skill | 新增 `skills/<name>/SKILL.md` | `skills/develop`、README、本文件 |
 | 新增 Reviewer Agent | 新增 `agents/<name>.md` | 對應 Review Skill、`skills/develop` |
 | 改內建工具 fallback | `references/tool-strategy.md` | 對應 Skill 與 Agent 名稱 |

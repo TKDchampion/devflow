@@ -22,7 +22,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-
 5. Confirm required deterministic checks passed after each plan's latest edit.
 6. Confirm runtime verification and specialist reviews ran when required, or record a specific defensible skip reason.
 7. Confirm no task-owned staged or unstaged change remains and no unrelated user change entered a plan commit.
-8. List accepted P2/P3 findings and residual risks.
+8. List accepted P2/P3 findings, unresolved `需確認` findings, and residual risks.
 9. Do not create an extra final commit, amend, push, merge, rebase, deploy, or open a pull request unless the user separately requested it.
 
 If any completion condition fails, return `尚未完成` with the exact next gate. Otherwise return the `完成` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` in a concise Traditional Chinese user-facing summary.

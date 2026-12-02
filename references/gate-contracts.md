@@ -179,7 +179,10 @@ The caller acts on it in the main conversation the same way as on `驗證結果`
 已審查 diff：git diff --cached --binary --full-index
 Patch 身分：base <commit OID>; tree <index-tree OID>
 Diff 摘要：...
-發現事項：P0 ... | P1 ... | P2 ... | P3 ... | 無
+發現事項：P0 ... | P1 ... | P2 ... | P3 ... | 無（只列信心 80 以上的確認發現）
+需確認：<信心 50～79 的發現，標明級別與待確認點> | 無
+P0/P1 驗證：成立 <n>／不成立 <n>／需確認 <n> | 不需要 | 驗證者無法使用
+經驗證不成立（已移除）：<標題> | 無
 殘餘風險：...
 狀態：通過 | 需要修改 | 阻塞
 燈號：🟢 綠燈 | 🟡 黃燈 | 🔴 紅燈

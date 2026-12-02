@@ -16,7 +16,7 @@ Improve `$ARGUMENTS` while preserving the selected solution and the active appro
 Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-facing output.
 
 1. Triage findings against `${CLAUDE_PLUGIN_ROOT}/references/review-severity.md` and verify each against the code before editing.
-2. Fix all confirmed P0/P1 findings. Fix P2 findings when safely in scope. Treat P3 as optional unless the user requested cleanup or the change is obviously safe and local.
+2. Fix all confirmed P0/P1 findings. Fix P2 findings when safely in scope. Treat P3 as optional unless the user requested cleanup or the change is obviously safe and local. Do not fix a `需確認` finding (信心 50–79) unless the user confirms it or asks for the fix.
 3. Reject false positives with concise evidence instead of changing correct code.
 4. If a fix requires a different architecture, dependency, public contract, migration strategy, or other meaningful decision, stop and return to `devflow:tradeoff` for explicit user selection.
 5. Keep fixes minimal and add regression tests for corrected behavior.

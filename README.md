@@ -389,7 +389,8 @@ The full invocation format is:
 | Agent | Responsible for |
 |---|---|
 | `architecture-reviewer` | Architecture, invariants, dependencies, blast radius |
-| `code-reviewer` | Correctness, regressions, compatibility, maintainability |
+| `code-reviewer` | Correctness, regressions, latent issues, compatibility, maintainability, guided by the review playbook |
+| `finding-verifier` | Re-walks the code path of each P0/P1 correctness finding before it can turn the signal red |
 | `security-reviewer` | Trust boundaries, auth, input, secrets, data exposure |
 | `performance-reviewer` | Complexity, queries, allocation, caching, contention, scale |
 | `test-reviewer` | Tests matching acceptance criteria, failure paths, test quality |
@@ -398,7 +399,7 @@ All reviewer agents are designed to be read-only. They cannot use Write, Edit, o
 
 Run `/agents` in Claude Code to confirm these agents are loaded.
 
-Correctness review prefers Claude Code's built-in `/code-review`. Security review prefers the built-in `/security-review` when the repository's remote/base conditions make it applicable. If a built-in is unavailable or not applicable, the workflow falls back to the plugin's own reviewer agent.
+Correctness review uses the plugin's `code-reviewer` agent with `references/review-playbook.md`; every finding carries a 0–100 confidence score. Findings at 80 or above drive the traffic light; findings at 50–79 are listed as `需確認` and do not change the signal by themselves (a P0/P1 under `需確認` still keeps it at yellow or worse). P0/P1 findings go to `finding-verifier` first. The built-in `/code-review` is only a fallback when the agent is unavailable. Security review prefers the built-in `/security-review` when the repository's remote/base conditions make it applicable. If a built-in is unavailable or not applicable, the workflow falls back to the plugin's own reviewer agent.
 
 Every plan's correctness review must inspect the actual `git diff --cached --binary --full-index`. The workflow pins the patch identity using the base commit and the staged index tree, then emits one commit signal:
 
@@ -610,7 +611,9 @@ Edit:
 
 ```text
 references/review-severity.md
+references/review-playbook.md
 agents/code-reviewer.md
+agents/finding-verifier.md
 agents/security-reviewer.md
 agents/performance-reviewer.md
 agents/test-reviewer.md
@@ -676,6 +679,7 @@ Run `/agents` and look for:
 
 ```text
 devflow:code-reviewer
+devflow:finding-verifier
 devflow:security-reviewer
 devflow:performance-reviewer
 devflow:test-reviewer

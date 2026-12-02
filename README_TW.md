@@ -386,7 +386,8 @@ B
 | Agent                   | 專責內容                                                  |
 | ----------------------- | --------------------------------------------------------- |
 | `architecture-reviewer` | 架構、invariants、dependency、blast radius                |
-| `code-reviewer`         | correctness、regression、compatibility、maintainability   |
+| `code-reviewer`         | correctness、regression、潛在問題、compatibility、maintainability（依 review playbook） |
+| `finding-verifier`      | P0/P1 finding 變紅燈前，獨立重走一次程式路徑確認           |
 | `security-reviewer`     | trust boundary、auth、input、secrets、data exposure       |
 | `performance-reviewer`  | complexity、query、allocation、cache、contention、scale   |
 | `test-reviewer`         | acceptance criteria 對應測試、failure paths、test quality |
@@ -395,7 +396,7 @@ Reviewer agents 都被設計成 read-only。它們不能使用 Write、Edit 或 
 
 可以在 Claude Code 輸入 `/agents`，確認這些 agents 是否已被載入。
 
-Correctness review 會優先使用 Claude Code 內建 `/code-review`。Security review 在 repository remote/base 條件適合時會優先使用內建 `/security-review`。若內建功能不存在或不適用，流程會使用 plugin 內的 reviewer agent。
+Correctness review 使用 plugin 的 `code-reviewer` agent，依 `references/review-playbook.md` 追查，每條 finding 都有 0～100 的信心分數。信心 80 以上才影響燈號；50～79 列在 `需確認`，本身不改變燈號（但 P0/P1 的需確認仍至少黃燈）。P0/P1 會先交給 `finding-verifier` 驗證。內建 `/code-review` 只在 agent 無法使用時當 fallback。Security review 在 repository remote/base 條件適合時會優先使用內建 `/security-review`。若內建功能不存在或不適用，流程會使用 plugin 內的 reviewer agent。
 
 每個 plan 的 correctness review 都必須查看實際 `git diff --cached --binary --full-index`；流程會用 base commit 與 staged index tree 固定 patch identity，再輸出一個 commit signal：
 
@@ -607,7 +608,9 @@ skills/develop/SKILL.md
 
 ```text
 references/review-severity.md
+references/review-playbook.md
 agents/code-reviewer.md
+agents/finding-verifier.md
 agents/security-reviewer.md
 agents/performance-reviewer.md
 agents/test-reviewer.md
@@ -663,6 +666,7 @@ claude plugin validate ./devflow
 
 ```text
 devflow:code-reviewer
+devflow:finding-verifier
 devflow:security-reviewer
 devflow:performance-reviewer
 devflow:test-reviewer

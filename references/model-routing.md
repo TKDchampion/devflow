@@ -10,7 +10,7 @@ devflow spends the deepest reasoning on decisions, a strong model on review and 
 | Hard implementation and corrections | `implement`, `improve` | `opus` | Not pinned |
 | Default implementation | `implement-lite` | `sonnet` | Not pinned |
 | Checks and runtime verification | `validate`, `verify` | `sonnet` | Not pinned |
-| Independent review | `code-reviewer`, `security-reviewer`, `performance-reviewer`, and `test-reviewer` agents | `opus` | Not pinned |
+| Independent review | `code-reviewer`, `finding-verifier`, `security-reviewer`, `performance-reviewer`, and `test-reviewer` agents | `opus` | Not pinned |
 | Everything else | `develop`, `checkpoint`, `finish`, `branch`, `commit`, `review-routing`, `overrides`, and the review skills | Not pinned | Not pinned |
 
 How a model pin takes effect depends on where the skill runs:
