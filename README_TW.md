@@ -154,6 +154,25 @@ Plugin skills 一律包含 namespace，因此不能只輸入 `/develop`；完整
 /devflow:security-review Review the RBAC changes
 ```
 
+### 暫停與接續
+
+核准計畫組之後，`develop` 會把整個流程記在同一份檔案 `.devflow/<branch>.md`：進度總覽、待處理的 commit 關卡、決策理由、完整的已核准計畫組，以及每個計畫的驗證、review 與 commit 紀錄。這個檔案透過 `.git/info/exclude` 排除，不會被 commit；每次進度更新都會附上連結，不用自己找。
+
+整個流程最花錢的是越拉越長的主對話：每一步都要重讀整段 context，離開超過約一小時再回來，還會整段重寫一次。在安全斷點（計畫組核准後、每個計畫 commit 後、停在 commit 關卡時），`develop` 會提示你可以清空對話再接續：
+
+```text
+/clear
+/devflow:develop resume
+```
+
+`resume` 會先拿檔案跟 Git 比對，再顯示進度和目前計畫的完整內容，然後繼續。待處理的 commit 關卡會重新顯示，仍然要你明確確認。想隨時看全部計畫、但不繼續流程：
+
+```text
+/devflow:develop status
+```
+
+清空對話是建議，不是強制；繼續在同一段對話裡做，流程完全一樣。
+
 ## 回覆語言與排版
 
 Devflow 的進度、問題、方案、計畫、驗證、review、checkpoint 與完成摘要都會使用台灣繁體中文。程式碼 identifier、檔案路徑、shell command、API 名稱與必要技術詞彙會保留原文，避免失真。
@@ -353,13 +372,14 @@ B
 
 ### 各階段使用的模型
 
-每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`develop` 每一回合開始時都會檢查，主對話低於 Opus 時會停下來，等你用 `/model opus` 切換。`implement-lite`、`validate`、`verify` 在 fork 出來的 subagent 裡執行，所以確實會用 Sonnet。`validate` 和 `verify` 不修改程式碼，只回報結果；失敗時由 `develop` 在主對話用 Opus 修正，再重新執行。測試 log 與瀏覽器操作留在 fork 裡，不會塞進主對話。
+每個階段的模型寫在 frontmatter，決策階段另外指定 effort，不需要手動切換。請用 Opus 開 session：`develop` 在主對話裡執行各階段時，會沿用 session 模型。`develop` 每一回合開始時都會檢查，主對話低於 Opus 時會停下來，等你用 `/model opus` 切換。部分階段在 fork 出來的 subagent 裡執行，指定的模型確實生效：`analyze` 和 `architecture` 用 Opus，讀 code 的內容不會留在主對話；`implement-lite`、`validate`、`verify` 用 Sonnet；`branch` 和 `commit` 用 Haiku。`validate` 和 `verify` 不修改程式碼，只回報結果；失敗時由 `develop` 在主對話用 Opus 修正，再重新執行。測試 log 與瀏覽器操作留在 fork 裡，不會塞進主對話。
 
 | 階段 | 模型 |
 | --- | --- |
-| `analyze`、`grill`、`architecture`、`tradeoff`、`plan` 與 architecture reviewer | Opus，effort `xhigh` |
+| `analyze` 與 `architecture`（fork）、`grill`、`tradeoff`、`plan` | Opus，effort `xhigh` |
 | `implement`、`improve` 與 code、security、performance、test reviewers | Opus，沿用 session effort |
 | `implement-lite`、`validate`、`verify` | Sonnet（fork 出來的 subagent），使用 Sonnet 預設 effort |
+| `branch`、`commit` | Haiku（fork 出來的 subagent） |
 | 其餘 | session 模型 |
 
 決策階段原本使用 Fable，現在改用 Opus 搭配 `xhigh` effort，每個 token 的價格約為 Fable 的一半。要調整成本與品質的取捨，見 [`references/model-routing.md`](references/model-routing.md) 的「Tuning」。
@@ -385,7 +405,6 @@ B
 
 | Agent                   | 專責內容                                                  |
 | ----------------------- | --------------------------------------------------------- |
-| `architecture-reviewer` | 架構、invariants、dependency、blast radius                |
 | `code-reviewer`         | correctness、regression、潛在問題、compatibility、maintainability（依 review playbook） |
 | `finding-verifier`      | P0/P1 finding 變紅燈前，獨立重走一次程式路徑確認           |
 | `security-reviewer`     | trust boundary、auth、input、secrets、data exposure       |
@@ -670,10 +689,9 @@ devflow:finding-verifier
 devflow:security-reviewer
 devflow:performance-reviewer
 devflow:test-reviewer
-devflow:architecture-reviewer
 ```
 
-架構分析可以在目前 context 以 read-only fallback 執行並揭露降級；commit 前的 correctness 或 specialist review 不會由 implementer 自我替代。若必要的內建 reviewer 與 plugin agent 都不可用，該 plan 會回報 🔴 紅燈／`阻塞`，且不會 commit。請先執行 `/reload-plugins`，再用 `/agents` 確認 reviewer 已載入。
+commit 前的 correctness 或 specialist review 不會由 implementer 自我替代。若必要的內建 reviewer 與 plugin agent 都不可用，該 plan 會回報 🔴 紅燈／`阻塞`，且不會 commit。請先執行 `/reload-plugins`，再用 `/agents` 確認 reviewer 已載入。
 
 ### Hook 沒有執行
 

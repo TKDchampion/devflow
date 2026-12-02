@@ -32,11 +32,12 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT
 5. Show the user the reviewed file list, concise diff summary, confirmed findings, `需確認` findings, any findings removed by verification, patch identity, proposed commit message, and traffic-light signal. Format each finding as a separate, readable subsection. In addition to the recommendation, include `參考修改（尚未套用）` with a minimal diff or code block whenever the reviewer can propose a context-correct change with reasonable confidence.
 6. Enforce the result:
    - 🔴 紅燈: do not commit and do not accept an override for this patch. Return to `devflow:improve`, validation, and a fresh review of the updated staged diff.
+   - Before stopping on 🟡 黃燈 or 🟢 綠燈, if `.devflow/<branch>.md` exists, record this plan's results and the pending gate in it once, as write point 2 in `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md` describes.
    - 🟡 黃燈: do not commit. Emit the `Commit 確認` contract, then stop and ask the user to fix the findings, or explicitly accept the stated residual risk and confirm commit for this exact patch.
    - 🟢 綠燈: do not commit automatically. Emit the `Commit 確認` contract, ask the user to confirm commit for this exact patch, and stop.
 7. Never amend, push, merge, rebase, deploy, or include unrelated changes unless the user separately authorizes that action.
 8. After `devflow:commit` returns, verify that the new commit's parent is the recorded base and `git rev-parse HEAD^{tree}` equals the reviewed index tree. If a hook rejects the commit or the identity does not match, do not claim a reviewed success; emit `[!] 阻塞`, disclose the exact repository state, and do not rewrite history automatically.
-9. After a successful identity check, report the commit hash and subject, confirm what remains in the working tree, and emit the `計畫檢查點` contract.
+9. After a successful identity check, report the commit hash and subject, confirm what remains in the working tree, and emit the `計畫檢查點` contract. If `.devflow/<branch>.md` exists, record the commit as write point 3 in `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md` describes.
 
 Approval of the plan set does not authorize `git commit`. Every 🟢 綠燈 or 🟡 黃燈 patch requires a separate explicit user confirmation after review. A 🟡 黃燈 confirmation must also accept its listed residual risks. A 🔴 紅燈 patch is never allowed to commit.
 

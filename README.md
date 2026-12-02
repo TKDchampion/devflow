@@ -146,6 +146,25 @@ For example:
 11. Run `git commit` only after confirming the patch identity has not changed, record the hash, then move on to the next plan.
 12. Once all plans are done, run the final Finish gate.
 
+### Pausing and resuming
+
+After you approve the plan set, `develop` keeps the whole workflow in one file, `.devflow/<branch>.md`: a progress table, any pending commit gate, the decision rationale, the complete approved plan set, and each plan's validation, review, and commit record. It is excluded through `.git/info/exclude`, never committed, and every progress update links it, so you never have to look for it.
+
+The long main conversation is the most expensive part of the workflow: every step rereads the whole context, and coming back after more than about an hour rewrites all of it. At safe points (after the plan set is approved, after each plan commit, and at a commit gate) `develop` suggests that you can clear the conversation and continue:
+
+```text
+/clear
+/devflow:develop resume
+```
+
+`resume` checks the file against Git, shows the progress and the active plan, and continues. A pending commit gate is shown again and still needs your explicit confirmation. To see every plan at any time without continuing:
+
+```text
+/devflow:develop status
+```
+
+Clearing is optional. If you keep going in the same conversation, the workflow is unchanged.
+
 If you only want a single gate, you can call the corresponding skill directly. For example:
 
 ```text
@@ -356,13 +375,14 @@ Reply in the same Claude Code session so the original skill instructions and dec
 
 ### Models per stage
 
-Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. `implement-lite`, `validate`, and `verify` run in forked subagents, so they really run on Sonnet. `validate` and `verify` never edit code: they report, and `develop` fixes any failure in the main conversation on Opus, then runs them again. Their test logs and browser steps stay in the fork instead of filling the main conversation.
+Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. Some stages run in forked subagents, so their pinned model really applies: `analyze` and `architecture` on Opus, keeping their code reading out of the main conversation; `implement-lite`, `validate`, and `verify` on Sonnet; `branch` and `commit` on Haiku. `validate` and `verify` never edit code: they report, and `develop` fixes any failure in the main conversation on Opus, then runs them again. Their test logs and browser steps stay in the fork instead of filling the main conversation.
 
 | Stage | Model |
 |---|---|
-| `analyze`, `grill`, `architecture`, `tradeoff`, `plan`, and the architecture reviewer | Opus, `xhigh` effort |
+| `analyze` and `architecture` (forks), `grill`, `tradeoff`, `plan` | Opus, `xhigh` effort |
 | `implement`, `improve`, and the code, security, performance, and test reviewers | Opus, session effort |
 | `implement-lite`, `validate`, `verify` | Sonnet in a forked subagent, Sonnet's default effort |
+| `branch`, `commit` | Haiku in a forked subagent |
 | Everything else | The session model |
 
 Decisions used to run on Fable. They now run on Opus at `xhigh` effort, which costs about half as much per token. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
@@ -388,7 +408,6 @@ The full invocation format is:
 
 | Agent | Responsible for |
 |---|---|
-| `architecture-reviewer` | Architecture, invariants, dependencies, blast radius |
 | `code-reviewer` | Correctness, regressions, latent issues, compatibility, maintainability, guided by the review playbook |
 | `finding-verifier` | Re-walks the code path of each P0/P1 correctness finding before it can turn the signal red |
 | `security-reviewer` | Trust boundaries, auth, input, secrets, data exposure |
@@ -683,10 +702,9 @@ devflow:finding-verifier
 devflow:security-reviewer
 devflow:performance-reviewer
 devflow:test-reviewer
-devflow:architecture-reviewer
 ```
 
-Architecture analysis may fall back to a read-only pass in the current context, with the degradation disclosed. Correctness and specialist reviews before a commit are never substituted by the implementer itself. If both the required built-in reviewer and the plugin agent are unavailable, the plan reports 🔴 red / `阻塞` (blocked) and nothing is committed. Run `/reload-plugins` first, then confirm with `/agents` that the reviewers are loaded.
+Correctness and specialist reviews before a commit are never substituted by the implementer itself. If both the required built-in reviewer and the plugin agent are unavailable, the plan reports 🔴 red / `阻塞` (blocked) and nothing is committed. Run `/reload-plugins` first, then confirm with `/agents` that the reviewers are loaded.
 
 ### The hook did not run
 

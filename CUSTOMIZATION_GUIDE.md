@@ -9,6 +9,7 @@
 - [整體架構](#整體架構)
 - [根目錄檔案](#根目錄檔案)
 - [Plugin manifest](#plugin-manifest)
+- [主對話、Fork 與 Agent 怎麼選](#主對話fork-與-agent-怎麼選)
 - [Skills：工作流關卡](#skills工作流關卡)
 - [Agents：獨立審查者](#agents獨立審查者)
 - [References：共用政策與格式](#references共用政策與格式)
@@ -47,7 +48,6 @@ devflow/
 │   ├── review-routing/SKILL.md
 │   └── overrides/SKILL.md
 ├── agents/
-│   ├── architecture-reviewer.md
 │   ├── code-reviewer.md
 │   ├── finding-verifier.md
 │   ├── security-reviewer.md
@@ -61,7 +61,8 @@ devflow/
 │   ├── review-playbook.md
 │   ├── response-style.md
 │   ├── skill-overrides.md
-│   └── tool-strategy.md
+│   ├── tool-strategy.md
+│   └── workflow-state.md
 ├── examples/
 │   └── skill-overrides/
 ├── hooks/
@@ -212,6 +213,42 @@ ZIP 位於 Plugin 資料夾外，是可載入或分享的交付版本。它不�
 - 新增向後相容功能：增加 minor，例如 `1.1.0` → `1.2.0`。
 - 更改 namespace 或移除既有能力：增加 major，例如 `1.1.0` → `2.0.0`。
 
+## 主對話、Fork 與 Agent 怎麼選
+
+Fork（`context: fork` 的 Skill）和 Agent（`agents/*.md`）都會開一個看不到主對話的 context，最後只交回一則結果，所以都能讓主對話保持精簡。成本也差不多：兩者都從空的 context 開始，要重新讀需要的檔案。差別在誰呼叫、怎麼限制、能不能被覆蓋。
+
+| | Fork（`context: fork` 的 Skill） | Agent（`agents/*.md`） |
+|---|---|---|
+| 指令從哪來 | SKILL.md 寫死的步驟，加上 `$ARGUMENTS` | agent 的固定角色設定，加上呼叫端當下寫的任務 prompt |
+| 誰能呼叫 | 使用者可以直接輸入 `/devflow:<name>`，Claude 也能呼叫 | 由 Claude 用 Agent tool 派出；使用者不能直接用指令呼叫 |
+| 工具限制 | `allowed-tools` 主要是免詢問的授權，不保證擋住其他工具 | `tools`、`disallowedTools` 是硬限制 |
+| 回合上限 | 沒有 | `maxTurns` |
+| 外部覆蓋 | 可以用 `devflow-<name>` 覆蓋 | 不適用覆蓋機制 |
+| 同時跑好幾個 | 比較不自然 | 一次可以派好幾個，各自帶不同 prompt |
+| 跟使用者互動 | 不行 | 不行 |
+
+### 判斷順序
+
+新增或調整一個步驟時，依序問：
+
+1. **需要跟使用者來回、等使用者決定嗎？** 留在主對話。Fork 和 Agent 都不能問使用者。
+2. **它是流程中的一個步驟嗎？** 有固定的輸入輸出 contract、使用者可能會單獨用指令呼叫、組織可能想覆蓋它，就用 Fork。
+3. **它是獨立檢查者嗎？** 必須保證不能改檔案、不能沿用實作者的想法，或要跟其他檢查者同時跑，就用 Agent。通常外面再包一個主對話的 Skill 負責流程，例如 `devflow:review` 決定派誰、傳什麼、怎麼判斷燈號，實際審查交給 `code-reviewer` agent。這樣流程規則可以被覆蓋，檢查者本身又有硬性的唯讀限制。
+
+### 目前的分配
+
+| 執行位置 | 步驟 | 原因 |
+|---|---|---|
+| 主對話 | `develop`、`grill`、`tradeoff`、`plan`、`implement`、`improve`、`checkpoint`、`review-routing`、`finish`、`overrides`，以及 `review`、`security-review`、`performance-review`、`test-review` 這幾個派 agent 的 Skill | 要問使用者、等使用者決定或確認，或需要整段流程的脈絡 |
+| Fork | `analyze`、`architecture`（Opus）；`implement-lite`、`validate`、`verify`（Sonnet）；`branch`、`commit`（Haiku） | 固定 contract 的流程步驟，可以單獨呼叫、可以被覆蓋；大量讀檔或指令輸出留在 fork 裡 |
+| Agent | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` | commit 前的獨立檢查，必須硬性唯讀，可能同時跑好幾個 |
+
+### 注意事項
+
+- **不要在 Fork 裡再派 Agent。** 那會變成兩層 subagent：多一次重讀與轉述，還可能碰到巢狀深度上限。`architecture` 因此在 fork 裡自己做分析，不再委派 agent。
+- **Fork 看不到主對話。** 呼叫端要把需要的內容都放進參數，格式寫在 `references/gate-contracts.md`。Fork 需要使用者回答的問題要放進回報，由主對話代問。
+- **改變步驟的執行位置時**（主對話、Fork、Agent 之間移動），要同步更新 `references/model-routing.md`、`references/skill-overrides.md`（覆蓋在哪裡跑）、兩份 README 的模型表，以及本文件的「模型配置」與這一節的分配表。
+
 ## Skills：工作流關卡
 
 每個 Skill 位於：
@@ -259,10 +296,11 @@ allowed-tools: Read, Grep, Glob
 
 | 階段 | 檔案 | 模型 | Effort |
 |---|---|---|---|
-| 決策 | `analyze`、`grill`、`architecture`、`tradeoff`、`plan`、`architecture-reviewer` agent | `opus` | `xhigh` |
+| 決策 | `analyze`、`architecture`（`context: fork`）、`grill`、`tradeoff`、`plan` | `opus` | `xhigh` |
 | 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
 | 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
 | 自動化檢查與 runtime 驗證 | `validate`、`verify`（`context: fork`） | `sonnet` | 未設定 |
+| 分支與 commit | `branch`、`commit`（`context: fork`） | `haiku` | 未設定 |
 | 審查 | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
 | 其餘 | `develop`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
 
@@ -271,6 +309,9 @@ allowed-tools: Read, Grep, Glob
 維護時要注意的行為：
 
 - **主對話的 Skill 跑在 session 模型上**：Skill 的 `model` 只在使用者自己輸入 `/name` 時生效，`develop` 呼叫各階段時不會切換模型，所以要用 Opus 開 session。`checkpoint`、`finish` 與檢查失敗後的修正也在主對話裡，同樣跑在 session 模型上。`develop` 的 Model guard 每一回合開始時會用 `scripts/session-model.mjs` 從 session transcript 讀出實際回覆的模型，不是 Opus、Fable 或 Mythos 就停下來，請使用者切換；讀不到時要使用者從模型選單確認。
+- **`analyze`、`architecture` 在 Opus fork 裡執行**：它們要讀大量程式碼，放在 fork 裡，讀過的內容不會留在主對話、被後面每一步重送。fork 看不到主對話，所以 `develop` 要把需求原文、票的內容、使用者說過的限制與回答都放進參數。`architecture` 自己做唯讀架構分析，不再委派 agent。
+- **`branch`、`commit` 在 Haiku fork 裡執行**：它們是機械性工作；覆蓋它們的 `devflow-branch`、`devflow-commit` 也在同一個 fork 裡跑，內容不會塞進主對話。fork 不能問使用者，需要使用者回答的問題會放進回報，由主對話代問。單獨使用 `/devflow:branch`、`/devflow:commit` 時改成兩段：先提案，使用者再輸入提案給的 `apply` 指令確認。
+- **主對話要保持精簡**：主對話跑在 Opus，每一步都重讀整段 context，是成本最大的部分。計畫組核准後與每個計畫 commit 後，`develop` 會提示可以 `/clear` 再用 `/devflow:develop resume` 從狀態檔接續，見 `references/workflow-state.md`。
 - **`implement-lite` 在 fork 裡執行**：`context: fork` 讓它的 `model: sonnet` 確實生效。fork 看不到主對話，所以 `develop` 要把完整的計畫內容放進參數；fork 只交回 `Implement-lite 結果`（格式在 `gate-contracts.md`），`develop` 再依其中的狀態繼續。fork 沒有設定 effort 時，使用 Sonnet 的預設值。
 - **`validate`、`verify` 也在 fork 裡執行，而且不修改程式碼**：它們跑在 Sonnet 上，只回報 `驗證結果`、`Runtime 驗證結果`。失敗時由 `develop`（或 `improve`）在主對話修正，再重新呼叫。參數與回報格式在 `gate-contracts.md` 的 `Validate contract`、`Verify contract`。這樣做主要是讓測試 log 和瀏覽器操作留在 fork 裡，主對話之後每一步不必重送這些內容。
 - **其餘主對話 Skill 刻意不設定 `model` 和 `effort`**：`develop` 呼叫時 `model` 不會生效，而使用者直接輸入 `/devflow:checkpoint` 這類關卡時反而會生效，繞過 `develop` 的 Model guard。`effort` 會維持到回合結束，`develop` 常在同一回合跑完實作、檢查和 checkpoint，在某一步調低 effort 會影響後面的 review 與 commit 關卡。
@@ -295,6 +336,8 @@ Skill 內容中的兩個特殊變數：
 
 ```text
 /devflow:develop <development request>
+/devflow:develop resume
+/devflow:develop status
 ```
 
 負責：
@@ -305,6 +348,7 @@ Skill 內容中的兩個特殊變數：
 - 核准後一次只執行一個 plan，不能預先開始後續 plan。
 - 定義 LOW、MEDIUM、HIGH 的不同路線。
 - 控制每個 plan 的 review 修正循環，現在最多兩次。
+- 計畫組核准後維護 `.devflow/<branch>.md` 狀態檔，在安全斷點提示可以 `/clear` 後用 `resume` 接續；`status` 只顯示進度與完整計畫組。格式與規則在 `references/workflow-state.md`。
 - 處理方案選擇、plan-set approval、🟢／🟡 人工 `Commit 確認` 與黃燈風險接受的跨回合恢復行為。
 
 適合修改的項目：
@@ -358,7 +402,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 用於 HIGH risk、跨服務、資料模型重設計、大型重構、concurrency 或大範圍改動。
 
-它會把唯讀分析委派給 `devflow:architecture-reviewer`，要求整理：
+它在 Opus fork 裡自己做唯讀架構分析（不再委派 agent），讀過的程式碼不會留在主對話，整理：
 
 - Components、data flow、ownership、trust boundaries。
 - Invariants 與 compatibility constraints。
@@ -369,7 +413,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 輸出 `架構摘要`，但不替使用者選擇方案。
 
-修改分析要求時可改此 Skill；修改 reviewer 的角色或詳細檢查方式時，改 `agents/architecture-reviewer.md`。
+修改分析要求或輸出段落時，改此 Skill。
 
 ### `skills/tradeoff/SKILL.md`
 
@@ -662,18 +706,10 @@ maxTurns: 24
 - `tools`：可使用的工具。
 - `disallowedTools`：明確禁止的工具。
 - `model`：Agent 使用的模型。所有 reviewer 都用 `opus`；改成 `inherit` 則沿用主 session 的模型。完整配置見「模型配置」。
-- `effort`：Agent 執行時的 effort。`architecture-reviewer` 設為 `xhigh`，其他 reviewer 未設定，跑在 session 的模型上時沿用 session effort。
+- `effort`：Agent 執行時的 effort。目前 reviewer 都未設定，跑在 session 的模型上時沿用 session effort。
 - `maxTurns`：最多執行回合數。
 
 目前 reviewer 全部禁止 `Write`、`Edit`、`NotebookEdit`。維護時不要隨意移除這些限制，否則獨立審查可能變成邊看邊修改。
-
-### `agents/architecture-reviewer.md`
-
-[開啟 architecture-reviewer](agents/architecture-reviewer.md)
-
-唯讀軟體架構師，分析 components、ownership、data flow、trust boundaries、public contracts、invariants、change surface、migration、concurrency、rollout、rollback、observability 與相關風險。
-
-它只提供架構事實，不直接選擇方案。
 
 ### `agents/code-reviewer.md`
 
@@ -817,6 +853,12 @@ HIGH hard triggers 包括：
 
 語言或框架專屬的追查項目（例如 React effect）不要放這裡，改用 `devflow-review` override 或專案自己的 reviewer。每次有問題被別人抓到、review 沒抓到時，在「團隊常漏清單」補一行。
 
+### `references/workflow-state.md`
+
+[開啟 workflow-state](references/workflow-state.md)
+
+`.devflow/<branch>.md` 狀態檔的格式與規則：放在哪裡、透過 `.git/info/exclude` 排除、只在四個時間點寫入（計畫組核准、commit 關卡、commit 完成、流程完成）、哪些是可以 `/clear` 的安全斷點，以及 `resume`（先跟 Git 比對再接續，commit 確認一律要在新對話重新取得）和 `status`（唯讀）怎麼做。
+
 ### `references/tool-strategy.md`
 
 [開啟 tool-strategy](references/tool-strategy.md)
@@ -825,7 +867,7 @@ HIGH hard triggers 包括：
 
 | 工作 | 首選 | Fallback |
 |---|---|---|
-| Repository exploration | Explore agent | Read、Grep、Glob |
+| Repository exploration | Explore agent（呼叫時指定 `model: "sonnet"`，避免沿用 Opus） | Read、Grep、Glob |
 | Runtime verification | `/verify` 或 `/run` | `devflow:verify` |
 | Correctness review | `devflow:code-reviewer`（P0/P1 再經 `devflow:finding-verifier`） | `/code-review` 或 `/review`（不套用 playbook 與信心分數） |
 | Security review | `/security-review` | `devflow:security-reviewer` |
@@ -946,9 +988,11 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改 plan commit gate | `skills/checkpoint/SKILL.md` | `skills/review`、`review-severity.md`、`skills/finish` |
 | 改輸出格式 | `references/gate-contracts.md` | 所有讀寫該 contract 的 Skills |
 | 改 Review 嚴重程度或信心規則 | `references/review-severity.md` | `skills/review`、`skills/improve`、`skills/finish`、`gate-contracts.md`、Reviewer Agents |
+| 改狀態檔格式、寫入時機或 resume | `references/workflow-state.md` | `skills/develop`、`skills/checkpoint`、`skills/finish`、`gate-contracts.md`（工作流程進度）、README |
 | 改 Review 追查方法 | `references/review-playbook.md` | `agents/code-reviewer.md`、`skills/review` |
-| 新增 Skill | 新增 `skills/<name>/SKILL.md` | `skills/develop`、README、本文件 |
-| 新增 Reviewer Agent | 新增 `agents/<name>.md` | 對應 Review Skill、`skills/develop` |
+| 新增 Skill | 新增 `skills/<name>/SKILL.md`，先依「主對話、Fork 與 Agent 怎麼選」決定執行位置 | `skills/develop`、README、本文件 |
+| 新增 Reviewer Agent | 新增 `agents/<name>.md`，先確認它是獨立檢查者而不是流程步驟 | 對應 Review Skill、`skills/develop` |
+| 改某個步驟的執行位置（主對話／Fork／Agent） | 該 Skill 的 frontmatter（`context`、`model`）或 `agents/<name>.md` | `references/model-routing.md`、`references/skill-overrides.md`、`gate-contracts.md`（fork 參數）、兩份 README、本文件 |
 | 改內建工具 fallback | `references/tool-strategy.md` | 對應 Skill 與 Agent 名稱 |
 | 改自動格式化事件 | `hooks/hooks.json` | Script、README |
 | 改 formatter 支援 | `scripts/format-after-edit.mjs` | Hook 說明、README |

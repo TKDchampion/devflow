@@ -1,6 +1,6 @@
 # Gate contracts
 
-Use these compact contracts so a workflow can resume across turns without writing state files. Apply `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`; the rendered contract content must use Traditional Chinese and readable Markdown layout.
+Use these compact contracts so a workflow can resume across turns. After plan-set approval, `devflow:develop` also keeps `.devflow/<branch>.md` so the workflow can resume in a fresh conversation; its format and rules are in `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md`. Apply `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`; the rendered contract content must use Traditional Chinese and readable Markdown layout.
 
 ## Progress contract
 
@@ -17,6 +17,7 @@ Emit this contract before analysis at workflow start, again after risk routing, 
 [ ] 計畫 3/3 — ...
 目前：...
 模型：<model running the current stage>（主對話 | fork | reviewer agent）
+狀態檔：[.devflow/<branch>.md](.devflow/<branch>.md) | 尚未建立
 下一步：...
 ```
 
@@ -28,6 +29,7 @@ Use `[x]` for complete, `[>]` for active, `[ ]` for pending, `[!]` for blocked, 
 
 ```text
 任務分析
+模型：<exact model ID from the fork's own system prompt>
 目標：...
 範圍：...
 限制：...

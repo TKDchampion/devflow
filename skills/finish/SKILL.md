@@ -25,4 +25,4 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-
 8. List accepted P2/P3 findings, unresolved `需確認` findings, and residual risks.
 9. Do not create an extra final commit, amend, push, merge, rebase, deploy, or open a pull request unless the user separately requested it.
 
-If any completion condition fails, return `尚未完成` with the exact next gate. Otherwise return the `完成` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` in a concise Traditional Chinese user-facing summary.
+If any completion condition fails, return `尚未完成` with the exact next gate. Otherwise return the `完成` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` in a concise Traditional Chinese user-facing summary. Use `.devflow/<branch>.md`, when it exists, as the record of plan results and confirmations, but confirm each claim against Git.
