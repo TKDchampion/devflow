@@ -358,6 +358,7 @@ Reply in the same Claude Code session so the original skill instructions and dec
 | `tradeoff` | Compare 2–3 solutions and wait for the user's choice | No |
 | `plan` | Split work into independently reviewable/committable plans and wait for approval of the whole set | No |
 | `implement` | Implement exactly one approved plan (Opus) | Yes |
+| `write-tests` | Write tests from the acceptance criteria before implementation (Sonnet fork) | Test files only |
 | `implement-lite` | Implement one approved plan tagged `實作模型：sonnet` (Sonnet) | Yes |
 | `validate` | Run lint, typecheck, tests, build (Sonnet, forked) | No; reports failures for `develop` to fix |
 | `verify` | Start the system and observe actual behavior (Sonnet, forked) | No; reports failures for `develop` to fix |
@@ -379,13 +380,14 @@ Each stage pins its model in frontmatter, and the decision stages also pin their
 
 | Stage | Model |
 |---|---|
-| `analyze` and `architecture` (forks), `grill`, `tradeoff`, `plan` | Opus, `xhigh` effort |
+| `grill`, `tradeoff`, `plan` | Opus, `xhigh` effort |
+| `analyze` and `architecture` (forks) | Opus, `high` effort |
 | `implement`, `improve`, and the code, security, performance, and test reviewers | Opus, session effort |
-| `implement-lite`, `validate`, `verify` | Sonnet in a forked subagent, Sonnet's default effort |
+| `write-tests`, `implement-lite`, `validate`, `verify` | Sonnet in a forked subagent, Sonnet's default effort |
 | `branch`, `commit` | Haiku in a forked subagent |
 | Everything else | The session model |
 
-Decisions used to run on Fable. They now run on Opus at `xhigh` effort, which costs about half as much per token. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
+Decisions used to run on Fable. They now run on Opus, which costs about half as much per token: `grill`, `tradeoff`, and `plan` at `xhigh`, and the code-reading forks `analyze` and `architecture` at `high`. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
 
 `plan` tags every plan with `實作模型：sonnet` or `opus` based on that plan's own difficulty, and `develop` routes it to `implement-lite` or `implement`:
 
@@ -438,9 +440,22 @@ Any edit or staging change after a review invalidates the previous signal.
 
 Plan-set approval only approves the implementation scope and the intended commit messages — it is not commit authorization. Every plan needs its own separate human `Commit 確認` after its review. If your Claude Code permission mode still requires approval for `git commit`, the CLI may additionally show a tool permission prompt.
 
+## Testing integrity
+
+When the same agent can change both the code and what the tests expect, it may change a test to match a wrong implementation. devflow separates the two; the full rules are in [`references/testing-integrity.md`](references/testing-integrity.md):
+
+- **Test strategy at planning time**: every plan gets a `測試策略`. New behavior, bug fixes, and core logic (amounts, permissions, data handling) use `先寫測試` with `測試案例` (`情境 → 預期結果`, boundaries included); refactors and performance work use `沿用既有測試`, whose expectations must not change; styling, copy, and configuration use `不需要`. Existing tests that a requirement change makes wrong are listed under `可修改的既有測試` (old expectation → new expectation → reason). You approve all of it with the plan set.
+- **Tests first**: `write-tests` writes the tests in a Sonnet fork from the acceptance criteria and test cases, without seeing an implementation. A bug-fix regression test must fail on the current code.
+- **Implementers cannot edit tests**: before implementation `develop` locks the tests with `scripts/test-lock.mjs`, and the plugin's `PreToolUse` hook (`scripts/test-guard.mjs`) rejects Edit/Write on test files and snapshot-overwriting commands such as `jest -u`. A failing test means fixing the implementation; an implementer that believes a test contradicts the requirement reports `測試疑義` and you decide.
+- **Snapshots after implementation**: for plans with snapshot assertions, `develop` generates snapshots for only that plan's test files after implementation, and reviews and you check their contents.
+- **Weakening check before commit**: `checkpoint` runs `scripts/test-integrity.mjs` on the staged patch and flags removed assertions, changed expected values, added skip/only, snapshot and mock changes, and test files changed after the lock. Anything not listed in `可修改的既有測試` is 🔴 紅燈.
+- **test-review only when needed**: it runs when a plan wrote or touched tests or the check flagged something. It checks for weakening and, for each changed decision point, names a wrong variant (such as `>=` to `>`) and the test that would catch it.
+
+Cost: the lock and the check are scripts and cost no tokens; only `先寫測試` plans add one Sonnet fork; `test-review` runs less often than before.
+
 ## Auto-format hook
 
-`hooks/hooks.json` configures one `PostToolUse` hook. Every time Claude successfully uses `Edit` or `Write`, it runs `scripts/format-after-edit.mjs`.
+`hooks/hooks.json` configures one `PostToolUse` hook (the other, a `PreToolUse` hook, is the test lock described under "Testing integrity"). Every time Claude successfully uses `Edit` or `Write`, it runs `scripts/format-after-edit.mjs`.
 
 Supported behavior:
 

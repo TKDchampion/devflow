@@ -13,7 +13,7 @@ If an external skill named `devflow-implement` is available — listed as `devfl
 
 Implement `$ARGUMENTS`.
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-facing output.
+Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` and `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md` before producing user-facing output.
 
 Before editing:
 
@@ -27,7 +27,8 @@ During implementation:
 - Keep the diff focused; preserve unrelated user changes.
 - Execute only the active plan. Do not opportunistically start, stage, or commit a later plan.
 - Reuse established abstractions and avoid speculative infrastructure.
-- Add or update tests with the behavior change, including failure paths where material.
+- Do not create, edit, delete, skip, or regenerate any test file, snapshot, or test fixture. Tests come from `devflow:write-tests` before implementation, and a hook blocks test edits while `.devflow/test-lock.json` exists. When a test fails, fix the implementation. When you believe a test contradicts the requirement, stop at a safe boundary and report `測試疑義` with the test, the requirement, and the evidence; the user decides (see `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`).
+- Do not pass test files to formatters or linters that write (`eslint --fix`, `prettier --write`).
 - Maintain compatibility, security, error handling, and observability obligations identified earlier.
 - Do not silently change the chosen approach.
 

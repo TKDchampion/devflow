@@ -12,7 +12,7 @@ If an external skill named `devflow-checkpoint` is available — listed as `devf
 
 Create a reviewed commit boundary for exactly one active plan in `$ARGUMENTS`.
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/review-severity.md`, `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`.
+Read `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`, `${CLAUDE_PLUGIN_ROOT}/references/review-severity.md`, `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`.
 
 ## Prepare the review target
 
@@ -22,11 +22,12 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT
 4. Stage only active-plan changes using explicit paths or safely isolated hunks. Never use `git add .`, `git add -A`, `git commit -a`, or broad globs.
 5. Inspect `git diff --cached --check`, the staged file list and stat, and the complete `git diff --cached --binary --full-index`. An empty staged diff is not a commit; return to plan-set revision rather than inventing a no-commit completion.
 6. Record the current `git rev-parse HEAD` as the base commit and `git write-tree` as the reviewed index tree. The pair `<base commit>..<index tree>` is the content-addressed patch identity, including paths, modes, and binary contents. Any later change to either value invalidates the review.
+7. Run the test integrity check on the staged patch from the repository root: `node ${CLAUDE_PLUGIN_ROOT}/scripts/test-integrity.mjs --lock .devflow/test-lock.json`. Keep its full output as review evidence. Exit code 1 (a `未核准` finding) means the plan is 🔴 紅燈 whatever the reviews say: report the findings and go to `devflow:improve`, which restores the tests through the test correction cycle in `devflow:develop`, or ask the user when the test itself looks wrong. Do not run the reviews on a patch that fails this check.
 
 ## Review and commit gate
 
 1. Emit `工作流程進度` with the active plan in Review.
-2. Invoke `devflow:review-routing` with the risk analysis, the exact staged file list, and a diff summary. Run each specialist review it selects against the exact staged diff and recorded patch identity, and record its reason for every specialist not selected. If it names an additional reviewer agent that is unavailable, treat that review as `阻塞`.
+2. Invoke `devflow:review-routing` with the risk analysis, the plan's `測試策略`, the exact staged file list, a diff summary, and the `test-integrity.mjs` result. Run each specialist review it selects against the exact staged diff and recorded patch identity, and record its reason for every specialist not selected. If it names an additional reviewer agent that is unavailable, treat that review as `阻塞`.
 3. Invoke `devflow:commit propose` with the staged diff summary and the plan's proposed commit message. If it returns a different message, show both in the review result; the user's commit confirmation covers the returned message.
 4. Invoke `devflow:review` against the same staged diff and patch identity, including the specialist results. Aggregate all review evidence using `${CLAUDE_PLUGIN_ROOT}/references/review-severity.md`; the strongest signal wins.
 5. Show the user the reviewed file list, concise diff summary, confirmed findings, `需確認` findings, any findings removed by verification, patch identity, proposed commit message, and traffic-light signal. Format each finding as a separate, readable subsection. In addition to the recommendation, include `參考修改（尚未套用）` with a minimal diff or code block whenever the reviewer can propose a context-correct change with reasonable confidence.

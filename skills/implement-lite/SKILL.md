@@ -33,6 +33,7 @@ This skill is `devflow:implement` on a cheaper model. Read `${CLAUDE_PLUGIN_ROOT
 - Where it says to return to `devflow:tradeoff` or route to validation, do not invoke any skill. Stop and report; `devflow:develop` takes the next step in the main conversation.
 - Treat the `決策理由` in the arguments as binding. Follow the reasons the selected option was chosen, and do not reintroduce a rejected option or break a listed constraint. If the plan cannot be done without contradicting them, stop and report `狀態：需重新決策`. If the arguments have no `決策理由`, report `狀態：阻塞`.
 - Do not invoke other devflow skills, and do not stage or commit.
+- When a test contradicts the requirement as you read it, change no test and report `狀態：測試疑義` with the test, the requirement, and the evidence.
 
 ## Stop when the plan needs Opus
 

@@ -1,6 +1,18 @@
 {
-  "description": "Format edited source files with formatters already installed by the target project.",
+  "description": "Format edited source files with formatters already installed by the target project, and block test edits while a devflow plan is being implemented (.devflow/test-lock.json).",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/test-guard.mjs"]
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

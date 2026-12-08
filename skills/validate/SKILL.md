@@ -35,7 +35,7 @@ Work out the target from the arguments and the repository, not from the conversa
 
 ## Never edit in this fork
 
-Do not modify, create, stage, or delete any tracked file, and do not run a formatter or linter in write mode. Restore anything a check itself changes, such as a snapshot or generated file, and list it under `未執行` with the reason. Fixing a failure is implementation, which belongs to the caller in the main conversation. For each introduced failure, give the file, the failing assertion or message, and the likely cause under `修正建議`, so the caller can fix it without rerunning the check to read the log.
+Do not modify, create, stage, or delete any tracked file, and do not run a formatter or linter in write mode. Restore anything a check itself changes, such as a snapshot or generated file, and list it under `未執行` with the reason. Fixing a failure is implementation, which belongs to the caller in the main conversation. For each introduced failure, give the file, the failing assertion or message, and the likely cause under `修正建議`, so the caller can fix it without rerunning the check to read the log. A failing test is evidence against the implementation: point `修正建議` at the production code, never suggest changing the test's expectation, skipping it, or updating snapshots. If the test itself looks wrong, say so as `測試疑義` with the requirement it seems to contradict.
 
 Leave no processes running. If a check starts one, stop it before you report.
 

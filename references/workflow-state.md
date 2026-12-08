@@ -92,11 +92,12 @@ Do not suggest clearing before the plan set is approved: the decisions are not i
    - `HEAD` is the last recorded commit, or the recorded starting commit when no plan is committed yet.
    - `git status` shows only the recorded pre-existing changes, plus changes that belong to the active plan.
    If anything else differs, such as an unrecorded commit or changes outside the active plan's scope, stop with `[!] 阻塞`, show the difference, and ask the user how to continue.
+   - `node ${CLAUDE_PLUGIN_ROOT}/scripts/test-lock.mjs status`: a lock must exist only for the active plan while it is being implemented. Remove a lock left from a committed plan with `unlock`. If the lock belongs to the active plan, run `verify` first; if it exits 1, a test changed after the lock, so stop and ask the user before continuing. If the active plan has uncommitted changes and no lock, run `test-integrity.mjs` (without `--lock`) on those changes before continuing, then `lock` again.
 4. Show `工作流程進度` built from `進度總覽`, the file link, and the active plan's complete entry from `執行計畫組`.
 5. Continue from the recorded point:
    - **A pending commit gate**: rerun `git rev-parse HEAD` and `git write-tree`. If both match the recorded patch identity, show the `Commit 確認` contract again from `待處理關卡`, with the review summary from `執行紀錄`, and stop for the user's explicit confirmation in this conversation. If either differs, the pending review is invalid: run `devflow:checkpoint` again for that plan.
    - **The next plan has not started and the working tree is clean**: start it with workflow step 8.
-   - **The active plan has uncommitted changes but no pending gate**: continue it with its implementing skill, listing the existing edits as already made (as after `需升級`), then validate.
+   - **The active plan has uncommitted changes but no pending gate**: make sure the test lock is on (`lock`, as in workflow step 8), then continue it with its implementing skill, listing the existing edits as already made (as after `需升級`), then validate.
 
 The approval recorded in `執行計畫組` stays valid after resume. Every other decision, including each commit confirmation, risk acceptance, and authorization for runtime verification, must come from the user in the current conversation.
 

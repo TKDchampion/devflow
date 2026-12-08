@@ -41,6 +41,7 @@ devflow/
 │   ├── security-review/SKILL.md
 │   ├── performance-review/SKILL.md
 │   ├── test-review/SKILL.md
+│   ├── write-tests/SKILL.md
 │   ├── improve/SKILL.md
 │   ├── finish/SKILL.md
 │   ├── branch/SKILL.md
@@ -61,6 +62,7 @@ devflow/
 │   ├── review-playbook.md
 │   ├── response-style.md
 │   ├── skill-overrides.md
+│   ├── testing-integrity.md
 │   ├── tool-strategy.md
 │   └── workflow-state.md
 ├── examples/
@@ -70,7 +72,11 @@ devflow/
 ├── scripts/
 │   ├── format-after-edit.mjs
 │   ├── list-overrides.mjs
-│   └── session-model.mjs
+│   ├── session-model.mjs
+│   ├── test-files.mjs
+│   ├── test-guard.mjs
+│   ├── test-integrity.mjs
+│   └── test-lock.mjs
 ├── README.md
 └── CUSTOMIZATION_GUIDE.md
 ```
@@ -240,7 +246,7 @@ Fork（`context: fork` 的 Skill）和 Agent（`agents/*.md`）都會開一個�
 | 執行位置 | 步驟 | 原因 |
 |---|---|---|
 | 主對話 | `develop`、`grill`、`tradeoff`、`plan`、`implement`、`improve`、`checkpoint`、`review-routing`、`finish`、`overrides`，以及 `review`、`security-review`、`performance-review`、`test-review` 這幾個派 agent 的 Skill | 要問使用者、等使用者決定或確認，或需要整段流程的脈絡 |
-| Fork | `analyze`、`architecture`（Opus）；`implement-lite`、`validate`、`verify`（Sonnet）；`branch`、`commit`（Haiku） | 固定 contract 的流程步驟，可以單獨呼叫、可以被覆蓋；大量讀檔或指令輸出留在 fork 裡 |
+| Fork | `analyze`、`architecture`（Opus）；`write-tests`、`implement-lite`、`validate`、`verify`（Sonnet）；`branch`、`commit`（Haiku） | 固定 contract 的流程步驟，可以單獨呼叫、可以被覆蓋；大量讀檔或指令輸出留在 fork 裡 |
 | Agent | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` | commit 前的獨立檢查，必須硬性唯讀，可能同時跑好幾個 |
 
 ### 注意事項
@@ -287,7 +293,7 @@ allowed-tools: Read, Grep, Glob
 - `disable-model-invocation`：設為 `true` 時，要求使用者明確呼叫，而不是由模型自行觸發。
 - `model`：這個 Skill 使用的模型（`fable`、`opus`、`sonnet`、`haiku` 或完整 model ID）。只有使用者自己輸入 `/name` 時才會生效，並維持到當前回合結束；由 Claude 或其他 Skill（例如 `develop`）呼叫時，沿用 session 模型。搭配 `context: fork` 時，它是 fork 出來的 subagent 的模型，不論誰呼叫都會生效。
 - `effort`：這個 Skill 執行時的 effort（`low`、`medium`、`high`、`xhigh`、`max`）。不論誰呼叫都會套用，維持到當前回合結束。未設定時沿用 session 的 effort；環境變數 `CLAUDE_CODE_EFFORT_LEVEL` 會覆蓋這個設定。
-- `context`：設為 `fork` 時，Skill 在獨立的 subagent 裡執行。它看不到主對話，只拿到 Skill 內容與參數，最後一則訊息就是交回呼叫端的結果，也不能詢問使用者。目前 `implement-lite`、`validate`、`verify` 使用。
+- `context`：設為 `fork` 時，Skill 在獨立的 subagent 裡執行。它看不到主對話，只拿到 Skill 內容與參數，最後一則訊息就是交回呼叫端的結果，也不能詢問使用者。目前 `analyze`、`architecture`、`write-tests`、`implement-lite`、`validate`、`verify`、`branch`、`commit` 使用。
 - `background`：搭配 `context: fork` 使用。設為 `false` 時，呼叫端會等 fork 完成再繼續；預設 `true` 會在背景執行。
 
 ### 模型配置
@@ -296,7 +302,8 @@ allowed-tools: Read, Grep, Glob
 
 | 階段 | 檔案 | 模型 | Effort |
 |---|---|---|---|
-| 決策 | `analyze`、`architecture`（`context: fork`）、`grill`、`tradeoff`、`plan` | `opus` | `xhigh` |
+| 決策 | `grill`、`tradeoff`、`plan` | `opus` | `xhigh` |
+| 分析 fork | `analyze`、`architecture`（`context: fork`） | `opus` | `high` |
 | 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
 | 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
 | 自動化檢查與 runtime 驗證 | `validate`、`verify`（`context: fork`） | `sonnet` | 未設定 |
@@ -304,7 +311,7 @@ allowed-tools: Read, Grep, Glob
 | 審查 | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
 | 其餘 | `develop`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
 
-決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。
+決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。`analyze`、`architecture` 用 `high`：它們是以讀程式碼為主的 fork，用 `xhigh` 時會追查遠超過結果需要的檔案（實測一個 `architecture` fork 用了 116 次呼叫，約佔整個流程一半的成本）；吃它們結果的 `tradeoff`、`plan` 仍維持 `xhigh`。
 
 維護時要注意的行為：
 
@@ -321,7 +328,7 @@ allowed-tools: Read, Grep, Glob
 - **fork 有重讀成本**：prompt cache 依模型與 context 分開。`implement-lite` 的 fork 從空的 context 開始，要重新讀它需要的檔案，這是用較便宜的模型實作的代價之一；plan 越大，fork 相對主對話越省，因為主對話每一步都要重送整段長 context。Reviewer agents 也有各自獨立的 context。
 - **指定的模型可能被略過**：組織的 `availableModels` 不包含該模型，或 auto mode 不支援該模型時，設定會被略過並沿用當下模型，不會報錯。
 
-要再降低決策成本，把決策階段的 `effort` 從 `xhigh` 改成 `high`，或刪掉 `effort` 那一行改用 session effort。要最高的決策品質，在決策前用 `/model` 把 session 切到 Fable，核准計畫組後再切回 Opus；只把決策階段改成 `model: fable`，`develop` 呼叫時不會生效。要提高某個 plan 的實作品質，核准時把它改標 `opus`；`implement` 和 `improve` 在主對話裡執行，改它們的 `model` 在 `develop` 呼叫時沒有作用。要整體提高品質，把 `implement-lite` 改成 `opus`。改了模型或 effort 要同步更新 `model-routing.md` 的表格與兩份 README。
+要再降低決策成本，把 `grill`、`tradeoff`、`plan` 的 `effort` 從 `xhigh` 改成 `high`，或刪掉 `effort` 那一行改用 session effort；`analyze`、`architecture` 的分析一再漏掉該找到的影響範圍時，再改回 `xhigh`。要最高的決策品質，在決策前用 `/model` 把 session 切到 Fable，核准計畫組後再切回 Opus；只把決策階段改成 `model: fable`，`develop` 呼叫時不會生效。要提高某個 plan 的實作品質，核准時把它改標 `opus`；`implement` 和 `improve` 在主對話裡執行，改它們的 `model` 在 `develop` 呼叫時沒有作用。要整體提高品質，把 `implement-lite` 改成 `opus`。改了模型或 effort 要同步更新 `model-routing.md` 的表格與兩份 README。
 
 Skill 內容中的兩個特殊變數：
 
@@ -475,6 +482,10 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 若發現原方案不成立、需要擴大 scope 或出現新的重大決策，必須在安全邊界停止並回到 `devflow:tradeoff`。`implement` 不會自行 commit；commit 由 `checkpoint` 統一處理。
 
 通用開發原則可加在此處；專案特定規則通常更適合放在專案的 `.claude/CLAUDE.md`。
+
+### `skills/write-tests/SKILL.md`
+
+在 Sonnet fork 裡，依 plan 的 `驗收條件` 與 `測試案例`，在實作前寫測試；只改測試檔，預期值不能從現在的程式輸出推導。修 bug 的回歸測試必須在現在的程式上失敗。回傳 `Write-tests 結果`（格式在 `gate-contracts.md`）。外部覆蓋名稱是 `devflow-write-tests`。整套測試完整性機制（測試策略、測試鎖、hook、`test-integrity.mjs`、snapshot 步驟）見 `references/testing-integrity.md`；改測試檔的判定規則在 `scripts/test-files.mjs`，hook 與檢查腳本共用。
 
 ### `skills/implement-lite/SKILL.md`
 
@@ -755,6 +766,10 @@ Reference 不會因為存在就自動套用；需要由 `SKILL.md` 明確要求�
 Read ${CLAUDE_PLUGIN_ROOT}/references/risk-model.md
 ```
 
+### `references/testing-integrity.md`
+
+測試完整性的單一來源：規則、每個 plan 的 `測試策略`、什麼情況可以改既有測試、測試檔的判定、測試鎖、snapshot 步驟、`test-integrity.mjs` 的檢查項目，以及實作者認為測試有誤時的處理。`plan`、`write-tests`、`implement`、`improve`、`validate`、`checkpoint`、`test-review` 都引用它。
+
 ### `references/risk-model.md`
 
 [開啟 risk-model](references/risk-model.md)
@@ -906,7 +921,11 @@ devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標�
 
 [開啟 hooks.json](hooks/hooks.json)
 
-目前設定 `PostToolUse` Hook。每次 Claude 使用 `Edit` 或 `Write` 後，自動執行：
+目前設定兩個 Hook。
+
+`PreToolUse`（`Edit`、`Write`、`MultiEdit`、`NotebookEdit`、`Bash`）執行 `scripts/test-guard.mjs`：`.devflow/test-lock.json` 存在而且分支相符時，擋下對測試檔的編輯，以及 `jest -u` 這類會蓋過 snapshot、或用 `sed -i`、重新導向、`rm` 寫入測試檔的指令（exit code 2）。沒有鎖定檔時什麼都不做。這是防止意外的護欄，真正的關卡是 `checkpoint` 的 `test-integrity.mjs`；細節見 `references/testing-integrity.md`。
+
+`PostToolUse`：每次 Claude 使用 `Edit` 或 `Write` 後，自動執行：
 
 ```text
 node ${CLAUDE_PLUGIN_ROOT}/scripts/format-after-edit.mjs

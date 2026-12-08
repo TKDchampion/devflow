@@ -21,7 +21,7 @@ The required target is the exact staged patch from `git diff --cached --binary -
 - The absolute paths of `${CLAUDE_PLUGIN_ROOT}/references/review-playbook.md` and `${CLAUDE_PLUGIN_ROOT}/references/review-severity.md`
 - The active plan, original task, selected solution, and acceptance criteria
 - The patch identity and staged diff target
-- The validation and verification evidence and the specialist-review results, labeled as evidence to read after the reviewer forms its own findings
+- The validation and verification evidence, the `test-integrity.mjs` output, and the specialist-review results, labeled as evidence to read after the reviewer forms its own findings
 
 Do not seed it with the implementer's self-review conclusions.
 

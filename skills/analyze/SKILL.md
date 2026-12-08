@@ -4,7 +4,7 @@ description: Analyze a software request before coding, identify scope and constr
 argument-hint: <request verbatim, ticket content, and every constraint or answer the user stated>
 allowed-tools: Read, Grep, Glob
 model: opus
-effort: xhigh
+effort: high
 context: fork
 background: false
 ---

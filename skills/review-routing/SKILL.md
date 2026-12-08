@@ -17,7 +17,7 @@ Decide routing for `$ARGUMENTS` without running any review or changing files. Re
 
 - `devflow:security-review`: authentication, authorization, secrets, sensitive data, untrusted input, payments, tenancy, network boundaries, or dependency and supply-chain changes.
 - `devflow:performance-review`: hot paths, high-volume queries, caches, fan-out, concurrency, resource usage, latency, throughput, or scalability.
-- `devflow:test-review`: MEDIUM or HIGH behavior changes with non-trivial test obligations.
+- `devflow:test-review`: run when the plan's `測試策略` is `先寫測試`, when the staged diff touches any test file, or when `test-integrity.mjs` reported anything. Skip it, with the reason, for `沿用既有測試` or `不需要` plans whose staged diff has no test changes and whose integrity check passed: the deterministic check already proves the existing expectations are untouched.
 
 The independent correctness review (`devflow:review`) always runs and is not decided here.
 

@@ -4,7 +4,7 @@ description: Map the current architecture, invariants, integration boundaries, a
 argument-hint: <clarified task, 任務分析, and the user's answers from grill>
 allowed-tools: Read, Grep, Glob
 model: opus
-effort: xhigh
+effort: high
 context: fork
 background: false
 ---

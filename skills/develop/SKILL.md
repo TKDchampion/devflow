@@ -14,7 +14,7 @@ If an external skill named `devflow-develop` is available — listed as `devflow
 
 Coordinate the request `$ARGUMENTS` through visible, proportionate quality gates. If `$ARGUMENTS` is empty, use the user's latest concrete development request. If `$ARGUMENTS` is exactly `resume` or `status`, follow "Resume and status" below instead of starting a new workflow.
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/risk-model.md`, `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/tool-strategy.md`, `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`, `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before routing. Apply the response style to every interim and final user-facing message, including delegated agent results.
+Read `${CLAUDE_PLUGIN_ROOT}/references/risk-model.md`, `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/tool-strategy.md`, `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`, `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md`, `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before routing. Apply the response style to every interim and final user-facing message, including delegated agent results.
 
 ## Model guard
 
@@ -53,15 +53,27 @@ A recommendation, prior convention, or lack of objection is not user approval. D
 5. Invoke `devflow:plan` for every task. Split non-trivial work into the smallest useful ordered set of independently reviewable, committable plans. A truly indivisible LOW task may use one plan, but state why it cannot be split without creating artificial commits.
 6. Show the complete `執行計畫組` with `核准狀態：等待使用者`, then stop. Do not edit, stage, or commit until the user explicitly approves the plan set. Approval authorizes only the listed branch action, plan scopes, `實作模型` tags, and proposed commit messages; it does not authorize any `git commit`. If the user changes a tag while approving, use the changed tag.
 7. After approval and before the first plan, invoke `devflow:branch apply` with the approved branch action from the plan set's `分支` field. If it reports `阻塞`, stop and ask the user. Afterwards, confirm with `git branch --show-current` and `git rev-parse HEAD` that the approved branch is checked out, and record them as the workflow's starting point. Then create the state file described in `${CLAUDE_PLUGIN_ROOT}/references/workflow-state.md`, link it, and suggest that the user may clear the conversation here.
-8. Execute exactly one plan at a time. For the active plan only, invoke the implementing skill chosen under Model routing, then `devflow:validate`, then `devflow:verify` when observable behavior is required. Both run in Sonnet forks that never edit code: pass them the arguments in the `Validate contract` and `Verify contract` of `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, show each result to the user, and act on it as that contract says. Fix introduced failures yourself in this conversation within the plan's scope, then invoke the same skill again. Do not begin a later plan early.
+8. Execute exactly one plan at a time. For the active plan only, follow "Tests before implementation" below, then invoke the implementing skill chosen under Model routing, then `devflow:validate`, then `devflow:verify` when observable behavior is required. Both run in Sonnet forks that never edit code: pass them the arguments in the `Validate contract` and `Verify contract` of `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, show each result to the user, and act on it as that contract says. Fix introduced failures yourself in this conversation within the plan's scope, then invoke the same skill again. Do not begin a later plan early.
 9. Invoke `devflow:checkpoint` for the active plan. It must isolate and stage only that plan's changes, establish the exact patch identity, run every specialist review selected by `devflow:review-routing` and the independent correctness review against that same staged patch, emit the traffic-light result, and enforce the commit gate.
 10. On 🔴 紅燈, do not commit. Invoke `devflow:improve`, and use `devflow:implement` for any re-implementation in that correction cycle whatever the plan's tag. Then repeat affected validation and verification before a fresh checkpoint for that same plan. The checkpoint must rerun affected specialist and correctness reviews against the new patch identity. Limit this loop to two correction cycles; after that, report the blocker.
 11. On 🟡 黃燈, after `devflow:checkpoint` records the pending gate in the state file, show the findings, proposed commit message, and `Commit 確認`, and stop. Commit only on a later user turn that explicitly accepts the listed residual risks and confirms that exact patch.
 12. On 🟢 綠燈, after `devflow:checkpoint` records the pending gate in the state file, show the clean review, proposed commit message, and `Commit 確認`, and stop. Commit only on a later user turn that explicitly confirms that exact patch.
-13. After a valid confirmation, allow `devflow:checkpoint` to commit through `devflow:commit`, record the commit hash and confirmation evidence (`devflow:checkpoint` writes them to the state file), mark the plan complete, suggest that the user may clear the conversation before the next plan, then start the next approved plan.
+13. After a valid confirmation, allow `devflow:checkpoint` to commit through `devflow:commit`, record the commit hash and confirmation evidence (`devflow:checkpoint` writes them to the state file), run `node ${CLAUDE_PLUGIN_ROOT}/scripts/test-lock.mjs unlock`, mark the plan complete, suggest that the user may clear the conversation before the next plan, then start the next approved plan.
 14. If implementation reveals a new meaningful decision or requires scope outside the approved plan set, stop and return to `devflow:tradeoff`; create and obtain approval for a revised plan set afterward.
 15. If an approved plan produces no diff, stop and revise the plan set instead of recording a synthetic no-commit completion.
 16. After every plan has a recorded reviewed and explicitly confirmed commit, invoke `devflow:finish`. When it returns `完成`, set `狀態：完成` in the state file.
+
+## Tests before implementation
+
+Follow `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`. For the active plan:
+
+1. If its `測試策略` is `先寫測試`, or its `可修改的既有測試` is not `無`, invoke `devflow:write-tests` before any implementation. It runs in a Sonnet fork that cannot see this conversation: pass everything the `Write-tests contract` in `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` lists, copying the plan entry and `決策理由` in full. Show its `Write-tests 結果` and act on its status as that contract says. A bug-fix test reported `已通過` does not reproduce the bug; show that to the user before implementing.
+2. Lock the tests right before implementation, for every plan whatever its strategy: `node ${CLAUDE_PLUGIN_ROOT}/scripts/test-lock.mjs lock --plan <n> --allowed "<paths from 可修改的既有測試, comma-separated>"` (omit `--allowed` when it is `無`). Run it from the repository root. While the lock exists, the plugin's hook rejects test edits; never remove the lock to get around a failing test.
+3. Snapshot step, only when the plan's tests include snapshot assertions: after the implementing skill reports `完成` and before `devflow:validate`, run `test-lock.mjs snapshots --begin`, run the project's test command for only the plan's snapshot test files (add `-u` only for files listed in `可修改的既有測試`), then `test-lock.mjs snapshots --end`. Do not `unlock` for this step. Say which snapshots were written or changed in the progress update; checkpoint review checks their contents.
+4. Implementers never edit tests. When `devflow:implement-lite` reports `測試疑義`, or `devflow:implement` stops with one, show the test, the requirement, and the evidence to the user and ask which is wrong. If the implementation is wrong, continue the plan. If the test is wrong, the user must approve adding it to the plan's `可修改的既有測試`; then `verify`, `unlock`, invoke `devflow:write-tests` for that change, `lock` again, and continue.
+5. A correction cycle that needs a test change (a test-review gap, a missing regression test, or restoring a weakened test) follows the same `verify` → `unlock` → `devflow:write-tests` → `lock` sequence; `devflow:improve` never edits tests itself.
+6. Run `test-lock.mjs verify` before every `unlock` and `lock` in a correction cycle. If it exits 1, a test changed after the lock (outside `devflow:write-tests`): stop, show the files to the user, and do not re-lock until the user decides whether to restore them; re-locking would record the changed tests as approved.
+7. `unlock` after the plan's commit (workflow step 13), and before stopping the workflow for any other reason, so the lock never blocks unrelated work.
 
 ## Model routing
 
@@ -73,6 +85,7 @@ Skills and reviewer agents pin their own models, so never switch models yourself
    - `完成`: continue with `devflow:validate` in this conversation.
    - `需升級`: continue the same plan with `devflow:implement`, and tell it which edits already exist. This needs no new plan-set approval.
    - `需重新決策`: stop and return to `devflow:tradeoff`, as in workflow step 14.
+   - `測試疑義`: follow step 4 of "Tests before implementation".
    - `改走 implement`: invoke `devflow:implement` for the plan and say the `sonnet` tag was not applied.
    - `阻塞`: supply what is missing and invoke `devflow:implement-lite` again, or ask the user when only the user can resolve it.
 
@@ -80,9 +93,9 @@ Never move a plan from `opus` to `sonnet` on your own. Whenever a plan runs on a
 
 ## Route by risk
 
-- LOW: analyze → plan set → user approval → branch → one plan → validate → checkpoint review → user commit confirmation → commit → finish.
-- MEDIUM: analyze → tradeoff if meaningful → solution decision → plan set → user approval → branch → repeat plan → validate → verify if needed → checkpoint (stage → reviews → signal → user commit confirmation → commit) → finish.
-- HIGH: analyze → grill if needed → architecture → tradeoff → solution decision → plan set → user approval → branch → repeat plan → validate → verify → checkpoint (stage → specialist and correctness reviews → signal → user commit confirmation → commit) → finish.
+- LOW: analyze → plan set → user approval → branch → one plan (write tests if `先寫測試` → lock → implement) → validate → checkpoint review → user commit confirmation → commit → unlock → finish.
+- MEDIUM: analyze → tradeoff if meaningful → solution decision → plan set → user approval → branch → repeat plan (write tests if `先寫測試` → lock → implement) → validate → verify if needed → checkpoint (stage → reviews → signal → user commit confirmation → commit) → finish.
+- HIGH: analyze → grill if needed → architecture → tradeoff → solution decision → plan set → user approval → branch → repeat plan (write tests if `先寫測試` → lock → implement) → validate → verify → checkpoint (stage → specialist and correctness reviews → signal → user commit confirmation → commit) → finish.
 
 ## Resume and status
 
