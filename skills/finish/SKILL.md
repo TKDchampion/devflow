@@ -9,20 +9,18 @@ allowed-tools: Read, Grep, Glob
 
 ## External override
 
-If an external skill named `devflow-finish` is available — listed as `devflow-finish` (organization, personal, or project) or as `<plugin>:devflow-finish` from another plugin — invoke it with the same arguments and follow it instead of the rest of this file. Do not yield when that skill itself sent you here to run the default. Otherwise follow this file strictly. Precedence, the contract an override must honor, and the gates that still apply are in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
+If `devflow-finish` (or `<plugin>:devflow-finish`) is available, invoke it with the same arguments and follow it instead of this file, unless it sent you here. Rules: `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
 
-Assess whether `$ARGUMENTS` is genuinely complete.
+**Goal**: decide from evidence whether `$ARGUMENTS` is genuinely complete. Read `gate-contracts.md` and `response-style.md` in `${CLAUDE_PLUGIN_ROOT}/references/` first. Use `.devflow/<branch>.md` as the record when it exists, but confirm each claim against Git.
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-facing output.
+It is complete only when all of these hold:
 
-1. Inspect the final working-tree status and commit history. Separate task changes from unrelated user changes. Confirm the plan commits are on the branch recorded in the approved plan set's `分支` field.
-2. Confirm every approved plan ran in order and has a `計畫檢查點` record.
-3. Confirm each approved plan committed the exact reviewed diff only after a separate explicit user commit confirmation. A 🟡 黃燈 plan must also record acceptance of its exact residual risks. No 🔴 紅燈 plan or synthetic no-commit outcome may be complete.
-4. Confirm the combined implementation matches the selected solution and acceptance criteria.
-5. Confirm required deterministic checks passed after each plan's latest edit.
-6. Confirm runtime verification and specialist reviews ran when required, or record a specific defensible skip reason.
-7. Confirm no task-owned staged or unstaged change remains and no unrelated user change entered a plan commit.
-8. List accepted P2/P3 findings, unresolved `需確認` findings, and residual risks.
-9. Do not create an extra final commit, amend, push, merge, rebase, deploy, or open a pull request unless the user separately requested it.
+- Every approved plan ran in order, has a `計畫檢查點`, and is committed on the approved `分支`.
+- Each commit is the exact reviewed diff, made after its own explicit user confirmation; 🟡 plans also record the accepted risks. No plan is 🔴 or closed without a commit.
+- Required checks passed after each plan's latest edit. Runtime verification and specialist reviews ran when required, or have a specific reason for the skip.
+- The combined result matches the selected solution and acceptance criteria.
+- No task-owned change remains uncommitted, and no unrelated user change entered a plan commit.
 
-If any completion condition fails, return `尚未完成` with the exact next gate. Otherwise return the `完成` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md` in a concise Traditional Chinese user-facing summary. Use `.devflow/<branch>.md`, when it exists, as the record of plan results and confirmations, but confirm each claim against Git.
+If any fails, return `尚未完成` with the exact next gate. Otherwise return the `完成` contract, listing accepted P2/P3 findings, unresolved `需確認` findings, behavior no test covers, and other residual risks.
+
+Do not create an extra commit, amend, push, merge, rebase, deploy, or open a pull request unless the user separately asked for it.

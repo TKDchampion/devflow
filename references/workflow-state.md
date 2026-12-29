@@ -96,8 +96,8 @@ Do not suggest clearing before the plan set is approved: the decisions are not i
 4. Show `工作流程進度` built from `進度總覽`, the file link, and the active plan's complete entry from `執行計畫組`.
 5. Continue from the recorded point:
    - **A pending commit gate**: rerun `git rev-parse HEAD` and `git write-tree`. If both match the recorded patch identity, show the `Commit 確認` contract again from `待處理關卡`, with the review summary from `執行紀錄`, and stop for the user's explicit confirmation in this conversation. If either differs, the pending review is invalid: run `devflow:checkpoint` again for that plan.
-   - **The next plan has not started and the working tree is clean**: start it with workflow step 8.
-   - **The active plan has uncommitted changes but no pending gate**: make sure the test lock is on (`lock`, as in workflow step 8), then continue it with its implementing skill, listing the existing edits as already made (as after `需升級`), then validate.
+   - **The next plan has not started and the working tree is clean**: start it with "Each plan" in `devflow:develop`.
+   - **The active plan has uncommitted changes but no pending gate**: make sure the test lock is on ("Test lock" in `devflow:develop`), then continue it with its implementing skill, listing the existing edits as already made (as after `需升級`), then validate.
 
 The approval recorded in `執行計畫組` stays valid after resume. Every other decision, including each commit confirmation, risk acceptance, and authorization for runtime verification, must come from the user in the current conversation.
 

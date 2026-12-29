@@ -4,10 +4,12 @@ Report only actionable findings introduced or exposed by the target change. Each
 
 - **P0 — Critical:** Active data loss, security compromise, or system-wide outage. Block completion.
 - **P1 — High:** Likely correctness, security, compatibility, or reliability failure in normal use. Block completion.
-- **P2 — Medium:** Real defect or meaningful maintainability/test gap with limited blast radius, including a latent issue: today's callers do not trigger it, but a concrete next use will, and it fails silently or produces wrong data. Fix when safely in scope; otherwise disclose.
+- **P2 — Medium:** Real defect or meaningful maintainability gap with limited blast radius, including a latent issue: today's callers do not trigger it, but a concrete next use will, and it fails silently or produces wrong data. Fix when safely in scope; otherwise disclose.
 - **P3 — Low:** Non-blocking cleanup or clarity improvement. Do not auto-fix unless requested or obviously safe.
 
 Judge the level by what happens if the code is left unchanged, not by how hard the fix is.
+
+Do not report missing new unit tests: devflow adjusts existing tests only, so list uncovered behavior under residual risk. An existing test that was weakened, or that no longer matches the requirement, is a finding.
 
 Do not report formatting taste, issues the formatter, linter, type checker, or validation commands already catch, pre-existing unrelated issues, or speculation: a claim with no concrete trigger, or one that depends on code or behavior that does not exist. A latent issue with a concrete trigger is not speculation.
 

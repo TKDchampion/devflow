@@ -40,7 +40,7 @@
 - 多段 execution plan 與一次性 plan-set approval
 - lint、typecheck、tests、build 等 deterministic validation 規則
 - runtime verification 規則
-- correctness、security、performance、test coverage 獨立審查
+- correctness、security、performance、既有測試完整性獨立審查
 - Review → Improve → Revalidate 的修正迴圈
 - 🟢／🟡／🔴 staged-diff review 與每段 commit gate
 - 每個 plan 不論燈號都不會自動 commit；可提交的 patch 仍須人工確認
@@ -355,7 +355,7 @@ B
 | `tradeoff`           | 比較 2–3 個方案並等待使用者選擇                       | 否                        |
 | `plan`               | 切成多個可獨立 review／commit 的 plans 並等待整組核准 | 否                        |
 | `implement`          | 一次只實作一個已核准 plan（Opus）                     | 是                        |
-| `write-tests`        | 實作前依驗收條件寫測試（Sonnet fork，只改測試檔）     | 只改測試檔                |
+| `write-tests`        | 實作前調整計畫列出的既有測試，不寫新測試（Sonnet fork） | 只改測試檔                |
 | `implement-lite`     | 實作標記為 `實作模型：sonnet` 的 plan（Sonnet）       | 是                        |
 | `validate`           | 執行 lint、typecheck、tests、build（Sonnet fork）     | 否，失敗交由 `develop` 修正 |
 | `verify`             | 啟動系統並觀察實際行為（Sonnet fork）                 | 否，失敗交由 `develop` 修正 |
@@ -363,7 +363,7 @@ B
 | `checkpoint`         | 隔離並 stage plan diff，通過 review gate 後 commit    | Stage／commit             |
 | `security-review`    | 安全性與 attack path 審查                             | 否                        |
 | `performance-review` | 效能與 scalability 審查                               | 否                        |
-| `test-review`        | 驗證測試是否真正覆蓋需求與風險                        | 否                        |
+| `test-review`        | 確認調整過的既有測試仍符合需求、沒有被弱化            | 否                        |
 | `improve`            | 修正成立的 findings 並重新驗證                        | 是                        |
 | `finish`             | 確認每個 plan 的 review signal、commit 與最終狀態     | 否                        |
 | `branch`             | 提議或建立工作分支（預設留在目前分支）                | 切換／建立分支            |
@@ -384,7 +384,7 @@ B
 | `branch`、`commit` | Haiku（fork 出來的 subagent） |
 | 其餘 | session 模型 |
 
-決策階段原本使用 Fable，現在改用 Opus，每個 token 的價格約為 Fable 的一半；`grill`、`tradeoff`、`plan` 用 `xhigh`，以讀程式碼為主的 `analyze`、`architecture` 用 `high`。要調整成本與品質的取捨，見 [`references/model-routing.md`](references/model-routing.md) 的「Tuning」。
+決策階段原本使用 Fable，現在改用 Opus，每個 token 的價格約為 Fable 的一半；`grill`、`tradeoff`、`plan` 用 `xhigh`，以讀程式碼為主的 `analyze`、`architecture` 用 `high`。要調整成本與品質的取捨，見 [`CUSTOMIZATION_GUIDE.md`](CUSTOMIZATION_GUIDE.md#模型配置) 的「模型配置」。
 
 `plan` 會依每個 plan 本身的難度標上 `實作模型：sonnet` 或 `opus`，`develop` 依此呼叫 `implement-lite` 或 `implement`：
 
@@ -411,7 +411,7 @@ B
 | `finding-verifier`      | P0/P1 finding 變紅燈前，獨立重走一次程式路徑確認           |
 | `security-reviewer`     | trust boundary、auth、input、secrets、data exposure       |
 | `performance-reviewer`  | complexity、query、allocation、cache、contention、scale   |
-| `test-reviewer`         | acceptance criteria 對應測試、failure paths、test quality |
+| `test-reviewer`         | 調整過的既有測試是否符合需求、有沒有被弱化                |
 
 Reviewer agents 都被設計成 read-only。它們不能使用 Write、Edit 或 NotebookEdit；需要 Git 資訊的 reviewer 只能透過 Bash 執行 read-only inspection。
 
@@ -439,16 +439,21 @@ Plan-set approval 只核准實作範圍與預計使用的 commit message，不�
 
 ## 測試完整性
 
-AI 同時能改程式碼和改測試的預期結果時，可能會為了讓測試通過去改測試，而不是修正實作。devflow 把兩件事分開，完整規則在 [`references/testing-integrity.md`](references/testing-integrity.md)：
+devflow **不寫新的單元測試**：不新增測試檔，也不新增測試案例。只有功能原本就有測試，而且這次的需求改變讓它不再正確時，才相對應調整。
 
-- **plan 階段決定測試策略**：每個 plan 標 `測試策略`。新功能、修 bug、金額／權限／資料處理等核心邏輯用 `先寫測試`，並列出 `測試案例`（`情境 → 預期結果`，含邊界值）；refactor、效能用 `沿用既有測試`，既有預期不能改；純樣式、文案、設定用 `不需要`。需求改變導致既有測試要改時，列在 `可修改的既有測試`（原本預期 → 新預期 → 依據）。這些都跟計畫組一起由你核准。
-- **先寫測試，再實作**：`write-tests` 在 Sonnet fork 裡依驗收條件與測試案例寫測試，看不到實作；修 bug 的回歸測試必須在現在的程式上失敗。
+另外，AI 同時能改程式碼和改測試的預期結果時，可能會為了讓測試通過去改測試，而不是修正實作。所以 devflow 把兩件事分開，完整規則在 [`references/testing-integrity.md`](references/testing-integrity.md)：
+
+- **plan 階段決定測試策略**：`plan` 會先找相關的既有測試，再為每個 plan 標 `測試策略`：
+  - `調整既有測試`：需求改變讓既有預期不正確，列在 `可修改的既有測試`（原本預期 → 新預期 → 依據）。
+  - `沿用既有測試`：既有預期仍成立，要原封不動通過，例如 refactor、效能。
+  - `無既有測試`：沒有相關測試，不寫測試，改變的行為由 `Runtime 驗證` 證明。
+- **先調整，再實作**：`write-tests` 只在有列出測試時執行，在 Sonnet fork 裡只改列出的那些。預期值來自需求，不從程式輸出推導。
 - **實作者不能改測試**：實作前 `develop` 用 `scripts/test-lock.mjs` 鎖住測試，plugin 的 `PreToolUse` hook（`scripts/test-guard.mjs`）會擋下對測試檔的 Edit／Write，以及 `jest -u` 這類會蓋過 snapshot 的指令。測試失敗就修實作；實作者認為測試違反需求時回報 `測試疑義`，由你決定。
-- **snapshot 在實作後產生**：有 snapshot 斷言的 plan，實作完成後由 `develop` 只對該 plan 的測試檔產生 snapshot，內容由 review 與你確認。
-- **commit 前檢查測試有沒有被弱化**：`checkpoint` 對 staged patch 跑 `scripts/test-integrity.mjs`，抓出被刪的 assertion、被改的預期值、新增的 skip／only、snapshot 與 mock 變更，以及鎖定後才被改過的測試檔。沒有列在 `可修改的既有測試` 的一律 🔴 紅燈。
-- **test-review 只在需要時跑**：plan 寫了或改了測試、或檢查腳本有標記時才派。它檢查測試有沒有被弱化，並對每個改動的判斷式想出「改錯的版本」（例如 `>=` 改成 `>`），確認有測試會因此失敗。
+- **snapshot 在實作後更新**：只更新列在 `可修改的既有測試` 的 snapshot，內容由 review 與你確認。
+- **commit 前檢查**：`checkpoint` 對 staged patch 跑 `scripts/test-integrity.mjs`，抓出被弱化的測試、鎖定後才被改過的測試檔，以及新增的測試檔與測試案例。沒有列在 `可修改的既有測試` 的一律 🔴 紅燈。
+- **test-review 只在需要時跑**：改到測試檔、或檢查腳本有標記時才派。沒有新測試不算 finding，沒被涵蓋的行為會列在殘餘風險。
 
-成本：鎖與檢查都是腳本，不花 token；只有 `先寫測試` 的 plan 多一個 Sonnet fork；`test-review` 跑的次數比以前少。
+成本：鎖與檢查都是腳本，不花 token；只有要調整既有測試的 plan 多一個 Sonnet fork。
 
 ## 自動格式化 Hook
 
@@ -506,7 +511,7 @@ AI 同時能改程式碼和改測試的預期結果時，可能會為了讓測�
 3. 推薦一個方案並輸出 `WAITING_FOR_USER`。
 4. 等你選定後，切成多個 execution plans。
 5. 等你核准完整 plan set。
-6. 依序實作每個 plan，測試、verify、review staged diff，每一份都等你確認後才 commit。
+6. 依序實作每個 plan，validate、verify、review staged diff，每一份都等你確認後才 commit。
 
 ### 範例三：HIGH — RBAC
 
@@ -520,8 +525,8 @@ AI 同時能改程式碼和改測試的預期結果時，可能會為了讓測�
 - 分析現有 authentication/authorization architecture
 - 比較 schema 與 enforcement 方案
 - 等待使用者選擇
-- 建立包含 migration、enforcement、rollback、security tests 的多段 plan set 並等待核准
-- 每個 plan 實作後執行 runtime、code、security 與 test review，等你人工確認 commit 後才進入下一段
+- 建立包含 migration、enforcement、rollback 的多段 plan set 並等待核准
+- 每個 plan 實作後執行 runtime 驗證、code 與 security review（改到既有測試時加上 test review），等你人工確認 commit 後才進入下一段
 
 ### 範例四：只跑獨立 Code Review
 
@@ -535,7 +540,7 @@ Findings 會使用下列分級：
 
 - P0：可能造成即時資料遺失、安全事故或系統性 outage
 - P1：正常使用下很可能發生的 correctness/security/reliability failure
-- P2：影響範圍較小但真實存在的 defect 或重要 test gap
+- P2：影響範圍較小但真實存在的 defect
 - P3：非阻塞 cleanup 或 clarity improvement
 
 結果會再對應成 🟢 綠燈、🟡 黃燈或 🔴 紅燈。單獨執行 `/devflow:review` 只輸出 review 與 commit gate，不會自行修改或 commit；若有明確修法，可附上尚未套用的 code／diff 範例。

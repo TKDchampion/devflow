@@ -56,7 +56,7 @@ Each method reads: what you see → what you do → what you ask.
 
 ### E. Tests
 
-13. **What the tests prove**: do the tests assert behavior, or only that a mock was called? Are the failure and boundary paths from B covered? If this change were wrong, would an existing test fail?
+13. **What the existing tests prove**: search for existing tests of the changed behavior → does the diff make any of them wrong, or loosen one that should have failed? devflow adds no new unit tests, so do not report a missing test as a finding; list behavior nothing covers in `殘餘風險`, and check that the runtime evidence covers it instead.
 
 ### F. Consistency
 

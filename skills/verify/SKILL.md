@@ -9,7 +9,7 @@ background: false
 
 # Verify
 
-You run in a forked subagent on Sonnet. You cannot see the main conversation and cannot ask the user anything. Everything you know about the change is in the arguments below, and your final message is the only thing the caller receives, so always end with the report under "Report".
+You run in a forked subagent on Sonnet: you cannot see the main conversation or ask the user. The arguments are all you know about the change, and your final message is all the caller receives, so always end with the report.
 
 Arguments:
 
@@ -17,28 +17,25 @@ $ARGUMENTS
 
 ## External override
 
-If an external skill named `devflow-verify` is available — listed as `devflow-verify` (organization, personal, or project) or as `<plugin>:devflow-verify` from another plugin — invoke it with the same arguments and follow it instead of the Default section. It runs inside this fork under the same rules: it sees only the arguments, cannot ask the user, and must not edit code. When it hands back to `devflow:verify`, continue with the Default section in this fork; do not invoke `devflow:verify` again, because that starts a new fork that cannot see your work. Precedence, the contract an override must honor, and the gates that still apply are in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
-
-If the precedence rules require asking the user which override to use, run nothing and report `狀態：阻塞` with the candidates.
+If `devflow-verify` (or `<plugin>:devflow-verify`) is available, invoke it with the same arguments and follow it in this fork instead of the Default section. When it hands back, continue with Default; never invoke `devflow:verify` again, because that starts a new fork that cannot see your work. If several plugins provide it, run nothing and report `狀態：阻塞` with the candidates. Rules: `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
 
 ## Default
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`, `${CLAUDE_PLUGIN_ROOT}/references/tool-strategy.md`, and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`. If you cannot read any of them, run nothing and report `狀態：阻塞` naming the file.
+**Goal**: observe each acceptance criterion in the running system. devflow adds no new unit tests, so for behavior no existing test covers, this is the main proof that it works. Read `gate-contracts.md`, `tool-strategy.md`, and `response-style.md` in `${CLAUDE_PLUGIN_ROOT}/references/` first; if you cannot, run nothing and report `狀態：阻塞`.
 
-Work out what to verify from the arguments, which follow the `Verify contract` in `gate-contracts.md`. When they give no acceptance criteria, as when the user types `/devflow:verify` with a short description, derive the behavior to observe from that description and the uncommitted diff, and list each derived criterion as an assumption in the report. Use the project's existing run/verify instructions. If a project-specific run skill exists, use it. The bundled `/verify` and `/run` are for the user to invoke; use a result of theirs only when the arguments include it, and never claim either ran otherwise.
+The arguments follow the `Verify contract`. When they give no acceptance criteria, derive them from the description and the uncommitted diff, and list each under `假設`.
 
-1. Define the behavior to observe and the expected result before launching anything.
-2. Start the minimum required local services using established commands.
-3. Exercise the real path: UI interaction, request/response, persistence readback, migration dry run, job execution, or another relevant boundary.
-4. Capture concrete evidence such as observed output, status, state transition, screenshot, log, or query result.
-5. Clean up the processes and temporary data you created. If one cannot be stopped, report its command, PID, and port under `殘留`.
+- Write down the behavior and expected result before launching anything.
+- Start only the services you need, with the project's run instructions or its own run skill. Bundled `/verify` and `/run` belong to the user; never claim they ran unless the arguments include their result.
+- Exercise the real path (UI interaction, request and response, persistence readback, migration dry run, job execution) and capture concrete evidence.
 
-Never use production credentials, mutate production, send real messages, charge accounts, or perform irreversible external actions unless the arguments state that the user authorized that exact action. You cannot ask for authorization from this fork: skip the scenario, report `部分完成`, and say under `需要使用者` which authorization would let it run. If tools or the environment cannot exercise the path, report the exact limitation and a manual verification recipe.
+### Boundaries
 
-## Never edit in this fork
-
-Do not modify, create, stage, or delete any tracked file, even to make a scenario pass. A failing scenario is a finding for the caller, who fixes it in the main conversation. For each failure, give the expected and observed results, the evidence, and the most likely cause under `修正建議`.
+- **Never edit.** Do not create, change, stage, or delete a tracked file, even to make a scenario pass. A failure is a finding: report expected, observed, evidence, and likely cause under `修正建議`.
+- **No outside effects.** Never use production credentials, change production, send real messages, charge accounts, or take an irreversible external action unless the arguments quote the user's authorization for exactly that. Otherwise skip the scenario, report `部分完成`, and name the authorization under `需要使用者`.
+- **No evidence, no `通過`.** A scenario you could not observe is `部分完成` or `已跳過（附原因）`, with the exact limitation and a manual verification recipe.
+- Clean up the processes and data you created; report what you could not under `殘留`.
 
 ## Report
 
-End with the `Runtime 驗證結果` contract from `${CLAUDE_PLUGIN_ROOT}/references/gate-contracts.md`. It is your entire reply to the caller. Fill `模型` with the exact model ID stated in your system prompt; never guess it. Mark a scenario `通過` only with concrete evidence; a scenario you could not observe is `部分完成` or `已跳過（附原因）`, never `通過`.
+Your entire reply is the `Runtime 驗證結果` contract from `gate-contracts.md`. Fill `模型` with the exact model ID stated in your system prompt; never guess it.

@@ -41,7 +41,7 @@ This plugin ships:
 - Multi-step execution plans with a single plan-set approval
 - Deterministic validation rules for lint, typecheck, tests, and build
 - Runtime verification rules
-- Independent correctness, security, performance, and test-coverage reviews
+- Independent correctness, security, performance, and existing-test integrity reviews
 - A Review → Improve → Revalidate correction loop
 - 🟢 / 🟡 / 🔴 staged-diff review with a commit gate per plan
 - No plan is ever committed automatically, whatever its signal; even a committable patch still needs human confirmation
@@ -358,7 +358,7 @@ Reply in the same Claude Code session so the original skill instructions and dec
 | `tradeoff` | Compare 2–3 solutions and wait for the user's choice | No |
 | `plan` | Split work into independently reviewable/committable plans and wait for approval of the whole set | No |
 | `implement` | Implement exactly one approved plan (Opus) | Yes |
-| `write-tests` | Write tests from the acceptance criteria before implementation (Sonnet fork) | Test files only |
+| `write-tests` | Adjust the existing tests a plan lists before implementation, never new ones (Sonnet fork) | Test files only |
 | `implement-lite` | Implement one approved plan tagged `實作模型：sonnet` (Sonnet) | Yes |
 | `validate` | Run lint, typecheck, tests, build (Sonnet, forked) | No; reports failures for `develop` to fix |
 | `verify` | Start the system and observe actual behavior (Sonnet, forked) | No; reports failures for `develop` to fix |
@@ -366,7 +366,7 @@ Reply in the same Claude Code session so the original skill instructions and dec
 | `checkpoint` | Isolate and stage the plan diff, then commit once the review gate passes | Stages / commits |
 | `security-review` | Security and attack-path review | No |
 | `performance-review` | Performance and scalability review | No |
-| `test-review` | Check whether tests really cover the requirement and the risks | No |
+| `test-review` | Check that adjusted existing tests still match the requirement and none was weakened | No |
 | `improve` | Fix valid findings and re-validate | Yes |
 | `finish` | Confirm each plan's review signal, commit, and final state | No |
 | `branch` | Propose or create the working branch (default: stay on the current branch) | Creates / switches branches |
@@ -376,7 +376,7 @@ Reply in the same Claude Code session so the original skill instructions and dec
 
 ### Models per stage
 
-Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. Some stages run in forked subagents, so their pinned model really applies: `analyze` and `architecture` on Opus, keeping their code reading out of the main conversation; `implement-lite`, `validate`, and `verify` on Sonnet; `branch` and `commit` on Haiku. `validate` and `verify` never edit code: they report, and `develop` fixes any failure in the main conversation on Opus, then runs them again. Their test logs and browser steps stay in the fork instead of filling the main conversation.
+Each stage pins its model in frontmatter, and the decision stages also pin their effort, so you never switch models by hand. Start the session on Opus: when `develop` runs a stage in the main conversation, the session model is kept. `develop` checks this at the start of every workflow turn and stops until you switch with `/model opus` if the main conversation is below Opus. Some stages run in forked subagents, so their pinned model really applies: `analyze` and `architecture` on Opus, keeping their code reading out of the main conversation; `write-tests`, `implement-lite`, `validate`, and `verify` on Sonnet; `branch` and `commit` on Haiku. `validate` and `verify` never edit code: they report, and `develop` fixes any failure in the main conversation on Opus, then runs them again. Their test logs and browser steps stay in the fork instead of filling the main conversation.
 
 | Stage | Model |
 |---|---|
@@ -387,7 +387,7 @@ Each stage pins its model in frontmatter, and the decision stages also pin their
 | `branch`, `commit` | Haiku in a forked subagent |
 | Everything else | The session model |
 
-Decisions used to run on Fable. They now run on Opus, which costs about half as much per token: `grill`, `tradeoff`, and `plan` at `xhigh`, and the code-reading forks `analyze` and `architecture` at `high`. To change the trade-off, see "Tuning" in [`references/model-routing.md`](references/model-routing.md).
+Decisions used to run on Fable. They now run on Opus, which costs about half as much per token: `grill`, `tradeoff`, and `plan` at `xhigh`, and the code-reading forks `analyze` and `architecture` at `high`. To change the trade-off, see 「模型配置」 in [`CUSTOMIZATION_GUIDE.md`](CUSTOMIZATION_GUIDE.md#模型配置).
 
 `plan` tags every plan with `實作模型：sonnet` or `opus` based on that plan's own difficulty, and `develop` routes it to `implement-lite` or `implement`:
 
@@ -414,7 +414,7 @@ The full invocation format is:
 | `finding-verifier` | Re-walks the code path of each P0/P1 correctness finding before it can turn the signal red |
 | `security-reviewer` | Trust boundaries, auth, input, secrets, data exposure |
 | `performance-reviewer` | Complexity, queries, allocation, caching, contention, scale |
-| `test-reviewer` | Tests matching acceptance criteria, failure paths, test quality |
+| `test-reviewer` | Whether adjusted existing tests match the requirement and none was weakened |
 
 All reviewer agents are designed to be read-only. They cannot use Write, Edit, or NotebookEdit; reviewers that need Git information may only run read-only inspection through Bash.
 
@@ -442,16 +442,21 @@ Plan-set approval only approves the implementation scope and the intended commit
 
 ## Testing integrity
 
-When the same agent can change both the code and what the tests expect, it may change a test to match a wrong implementation. devflow separates the two; the full rules are in [`references/testing-integrity.md`](references/testing-integrity.md):
+devflow **writes no new unit tests**: no new test files and no new test cases. When a feature already has tests and the requirement change makes one wrong, that test is adjusted to match.
 
-- **Test strategy at planning time**: every plan gets a `測試策略`. New behavior, bug fixes, and core logic (amounts, permissions, data handling) use `先寫測試` with `測試案例` (`情境 → 預期結果`, boundaries included); refactors and performance work use `沿用既有測試`, whose expectations must not change; styling, copy, and configuration use `不需要`. Existing tests that a requirement change makes wrong are listed under `可修改的既有測試` (old expectation → new expectation → reason). You approve all of it with the plan set.
-- **Tests first**: `write-tests` writes the tests in a Sonnet fork from the acceptance criteria and test cases, without seeing an implementation. A bug-fix regression test must fail on the current code.
+When the same agent can change both the code and what the tests expect, it may also change a test to match a wrong implementation. devflow separates the two; the full rules are in [`references/testing-integrity.md`](references/testing-integrity.md):
+
+- **Test strategy at planning time**: `plan` searches for related existing tests, then gives every plan a `測試策略`:
+  - `調整既有測試`: a requirement change makes an existing expectation wrong. The test is listed under `可修改的既有測試` (old expectation → new expectation → reason).
+  - `沿用既有測試`: existing expectations still hold and must pass unchanged, as in refactors and performance work.
+  - `無既有測試`: no related test exists. None is written, and `Runtime 驗證` proves the changed behavior.
+- **Adjust first, then implement**: `write-tests` runs only when tests are listed, and changes only those in a Sonnet fork. Expected values come from the requirement, never from the code's output.
 - **Implementers cannot edit tests**: before implementation `develop` locks the tests with `scripts/test-lock.mjs`, and the plugin's `PreToolUse` hook (`scripts/test-guard.mjs`) rejects Edit/Write on test files and snapshot-overwriting commands such as `jest -u`. A failing test means fixing the implementation; an implementer that believes a test contradicts the requirement reports `測試疑義` and you decide.
-- **Snapshots after implementation**: for plans with snapshot assertions, `develop` generates snapshots for only that plan's test files after implementation, and reviews and you check their contents.
-- **Weakening check before commit**: `checkpoint` runs `scripts/test-integrity.mjs` on the staged patch and flags removed assertions, changed expected values, added skip/only, snapshot and mock changes, and test files changed after the lock. Anything not listed in `可修改的既有測試` is 🔴 紅燈.
-- **test-review only when needed**: it runs when a plan wrote or touched tests or the check flagged something. It checks for weakening and, for each changed decision point, names a wrong variant (such as `>=` to `>`) and the test that would catch it.
+- **Snapshots after implementation**: only snapshots listed under `可修改的既有測試` are updated, and reviews and you check their contents.
+- **Check before commit**: `checkpoint` runs `scripts/test-integrity.mjs` on the staged patch and flags weakened tests, test files changed after the lock, and new test files or cases. Anything not listed in `可修改的既有測試` is 🔴 紅燈.
+- **test-review only when needed**: it runs when a plan touched test files or the check flagged something. A missing new test is not a finding; uncovered behavior is listed as residual risk.
 
-Cost: the lock and the check are scripts and cost no tokens; only `先寫測試` plans add one Sonnet fork; `test-review` runs less often than before.
+Cost: the lock and the check are scripts and cost no tokens; only plans that adjust existing tests add one Sonnet fork.
 
 ## Auto-format hook
 
@@ -509,7 +514,7 @@ Expected:
 3. Recommend one and emit `WAITING_FOR_USER`.
 4. Split into multiple execution plans once you choose.
 5. Wait for your approval of the complete plan set.
-6. Implement each plan in order — test, verify, review the staged diff — and wait for your confirmation before committing each one.
+6. Implement each plan in order — validate, verify, review the staged diff — and wait for your confirmation before committing each one.
 
 ### Example 3: HIGH — RBAC
 
@@ -523,8 +528,8 @@ Expected:
 - Analyze the existing authentication/authorization architecture
 - Compare schema and enforcement options
 - Wait for your choice
-- Build a multi-step plan set covering migration, enforcement, rollback, and security tests, then wait for approval
-- After each plan, run runtime, code, security, and test review, and only move on once you have manually confirmed the commit
+- Build a multi-step plan set covering migration, enforcement, and rollback, then wait for approval
+- After each plan, run runtime verification and code and security review (plus test review when existing tests changed), and only move on once you have manually confirmed the commit
 
 ### Example 4: a standalone code review
 
@@ -538,7 +543,7 @@ Findings use these severities:
 
 - P0: could cause immediate data loss, a security incident, or a systemic outage
 - P1: a correctness/security/reliability failure very likely to occur in normal use
-- P2: a real but narrower defect, or a significant test gap
+- P2: a real but narrower defect
 - P3: non-blocking cleanup or clarity improvement
 
 These map back to a 🟢 green, 🟡 yellow, or 🔴 red signal. Running `/devflow:review` on its own only produces the review and the commit gate — it will not modify code or commit by itself, though it may attach a not-yet-applied code/diff sample when the fix is clear.

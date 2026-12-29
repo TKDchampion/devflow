@@ -30,7 +30,12 @@ Claude Code already resolves managed, personal, and project skills that share a 
 
 An override may handle part of the step and then hand back to the devflow skill, for example: "Check the ticket in Jira, then follow `devflow:commit`." When a devflow skill is invoked by its own override, it must not yield again; it follows its own file. This prevents a loop and lets an override extend the default instead of replacing it.
 
-Some devflow skills pin a model in frontmatter (see `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`). An override runs where the skill it replaces runs. An override of a main-conversation skill runs on the session model when `devflow:develop` invokes it. `devflow-analyze` and `devflow-architecture` (Opus), `devflow-implement-lite`, `devflow-validate`, and `devflow-verify` (Sonnet), and `devflow-branch` and `devflow-commit` (Haiku) run inside the fork of the skill they replace: they see only the arguments, cannot ask the user, report any question for the caller to ask instead, and hand back to that skill in the same fork rather than invoking it again. Leave `model` and `context` out of an override so it keeps devflow's choice.
+An override runs where the skill it replaces runs:
+
+- **Main-conversation skills**: on the session model when `devflow:develop` invokes them.
+- **Forks** (`devflow-analyze`, `devflow-architecture`, `devflow-write-tests`, `devflow-implement-lite`, `devflow-validate`, `devflow-verify`, `devflow-branch`, `devflow-commit`): inside the fork of the skill they replace. They see only the arguments, cannot ask the user, put any question in the report for the caller to ask, and hand back in the same fork instead of invoking that skill again.
+
+Leave `model` and `context` out of an override so it keeps the choice in `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`.
 
 ## The implement-lite fallback
 
@@ -59,8 +64,7 @@ An override receives the same arguments as the skill it replaces and must return
 | `devflow-review-routing` | `checkpoint` | Return `Review 路由`: `執行` or `不執行` with a reason for security, performance, and test review, plus any additional reviewer agent to run. |
 | `devflow-plan` | `develop` | Return the `執行計畫組` contract, including an `實作模型` tag for every plan. A plan without a tag is implemented through `devflow:implement`. |
 | `devflow-implement-lite` | `develop`, through the `devflow:implement-lite` fork | Work only from the arguments, without asking the user. Implement the plan as `devflow-implement` would, stop with `需升級` when the plan is harder than its `sonnet` tag, and end with the `Implement-lite 結果` contract in `gate-contracts.md`, directly or by handing back to `devflow:implement-lite`. |
-
-| `devflow-write-tests` | `develop`, through the `devflow:write-tests` fork | Work only from the arguments in the `Write-tests contract` in `gate-contracts.md`, without asking the user. Edit test files only, derive expected values from the plan's `測試案例` and `驗收條件`, change only the existing tests listed in `可修改的既有測試`, and end with `Write-tests 結果`, directly or by handing back to `devflow:write-tests`. |
+| `devflow-write-tests` | `develop`, through the `devflow:write-tests` fork | Work only from the arguments in the `Write-tests contract` in `gate-contracts.md`, without asking the user. Edit test files only and add no new unit tests, take expected values from the plan's `驗收條件` and `可修改的既有測試`, change only the tests listed there, and end with `Write-tests 結果`, directly or by handing back to `devflow:write-tests`. |
 | `devflow-validate` | `develop`, `improve`, through the `devflow:validate` fork | Work only from the arguments in the `Validate contract` in `gate-contracts.md`, without asking the user and without editing code. End with `驗證結果`, directly or by handing back to `devflow:validate`. |
 | `devflow-verify` | `develop`, `improve`, through the `devflow:verify` fork | Work only from the arguments in the `Verify contract` in `gate-contracts.md`, without asking the user and without editing code. Report any authorization it lacks under `需要使用者` instead of acting, and end with `Runtime 驗證結果`, directly or by handing back to `devflow:verify`. |
 

@@ -11,7 +11,7 @@ background: false
 
 # Architecture
 
-You run in a forked subagent on Opus. You cannot see the main conversation and cannot ask the user anything. Everything you know about the task is in the arguments below, and your final message is the only thing the caller receives. Your repository reading stays in this fork, so the main conversation receives only the summary.
+You run in a forked subagent on Opus: you cannot see the main conversation or ask the user. The arguments are all you know about the task, and your final message is all the caller receives.
 
 Arguments:
 
@@ -19,21 +19,24 @@ $ARGUMENTS
 
 ## External override
 
-If an external skill named `devflow-architecture` is available — listed as `devflow-architecture` (organization, personal, or project) or as `<plugin>:devflow-architecture` from another plugin — invoke it with the same arguments and follow it instead of the rest of this file. It runs inside this fork under the same rules: it sees only the arguments and cannot ask the user. When it hands back to `devflow:architecture`, continue with the rest of this file in this fork; do not invoke `devflow:architecture` again, because that starts a new fork. If the precedence rules require asking the user which override to use, report the candidates instead. Otherwise follow this file strictly. Precedence, the contract an override must honor, and the gates that still apply are in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
+If `devflow-architecture` (or `<plugin>:devflow-architecture`) is available, invoke it with the same arguments and follow it in this fork instead of the rest of this file. When it hands back, continue here; never invoke `devflow:architecture` again, because that starts a new fork. If several plugins provide it, report the candidates and stop. Rules: `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
 
-Perform a read-only architecture assessment of the task in the arguments, as an independent software architect. Inspect the repository yourself and ground every important claim in files, symbols, or existing behavior. Do not modify files and do not invoke other devflow skills.
+## Goal
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing the result.
+Give the solution comparison the facts it must respect: how the affected part works today, what must stay true, and what the change reaches. Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` first.
 
-Determine the current component boundaries, ownership, data flow, trust boundaries, public contracts, invariants, and operational assumptions. Map the likely change surface and downstream consumers. Examine compatibility, migration, concurrency, failure recovery, rollout, rollback, observability, security, and performance only where relevant.
+## Boundaries
 
-Return an `架構摘要` in Traditional Chinese, and nothing else. Start it with the line `模型：<exact model ID stated in your system prompt>`; never guess it. Use short headings, bullets, and blank lines, and these sections:
+- Read-only, and do not invoke other devflow skills.
+- Ground every important claim in a file, symbol, or observed behavior.
+- Stop reading once the change surface and its direct consumers are clear. Cover migration, concurrency, failure recovery, rollout, observability, security, and performance only where they matter to this task.
+- Do not select a solution.
+
+Return an `架構摘要` in Traditional Chinese and nothing else, starting with `模型：<exact model ID stated in your system prompt>`; never guess it. Sections:
 
 1. 目前架構：components, data flow, ownership, and trust boundaries
-2. 不變條件與限制：invariants and compatibility constraints that must remain true
-3. 修改範圍與影響面：likely change surface and downstream consumers
-4. 風險與未知事項：migration, concurrency, rollout, and rollback concerns, and unknowns that still block solution comparison
+2. 不變條件與限制
+3. 修改範圍與影響面：change surface and downstream consumers
+4. 風險與未知事項：including unknowns only the user can resolve, which the main conversation will ask
 5. 檔案或 symbol 證據
 6. 方案比較必須納入的事實
-
-Do not select a solution. List unknowns only the user can resolve in section 4; the main conversation asks them.

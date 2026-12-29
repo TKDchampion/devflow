@@ -3,7 +3,8 @@
 // Checks the staged patch (index vs --base, default HEAD) for weakened tests. Exit code 1 when
 // any finding is not approved by the lock: a test file changed after the lock was taken, or a
 // removed / loosened assertion, skip, deleted test, snapshot or mock change outside the
-// plan's 可修改的既有測試. See references/testing-integrity.md.
+// plan's 可修改的既有測試. While a plan is locked, new test files and added test cases are
+// findings too, because devflow writes no new unit tests. See references/testing-integrity.md.
 
 import { isTestFile, git, repoRoot, readLock } from "./test-files.mjs";
 
@@ -66,6 +67,7 @@ for (const file of files) {
   }
   if (file.status === "A") {
     newTests.push(filePath);
+    if (lock && !filePath.endsWith(".snap")) add(filePath, null, "新增測試檔", "devflow 不寫新的單元測試");
   }
 
   if (lock) {
@@ -132,6 +134,11 @@ for (const file of files) {
   const removedDecls = removedOnly.filter((entry) => TEST_DECL.test(entry.text)).length;
   const addedDecls = added.filter((entry) => TEST_DECL.test(entry.text)).length;
   if (removedDecls > addedDecls) add(filePath, null, "測試案例減少", `刪除 ${removedDecls} 個、新增 ${addedDecls} 個測試宣告`);
+
+  const removedCases = removed.filter((entry) => TEST_DECL.test(entry.text)).length;
+  if (lock && file.status !== "A" && addedDecls > removedCases) {
+    add(filePath, null, "測試案例增加", `刪除 ${removedCases} 個、新增 ${addedDecls} 個測試宣告；devflow 不寫新的單元測試`);
+  }
 
   for (const entry of added) {
     if (SKIP.test(entry.text)) add(filePath, entry.line, "新增 skip / only / todo", entry.text);

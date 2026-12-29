@@ -16,6 +16,7 @@
 - [Hooks：自動事件](#hooks自動事件)
 - [Scripts：自動格式化程式](#scripts自動格式化程式)
 - [跨檔案修改對照表](#跨檔案修改對照表)
+- [撰寫原則：目標與邊界](#撰寫原則目標與邊界)
 - [建議的手動修改流程](#建議的手動修改流程)
 - [驗證方式](#驗證方式)
 
@@ -306,10 +307,11 @@ allowed-tools: Read, Grep, Glob
 | 分析 fork | `analyze`、`architecture`（`context: fork`） | `opus` | `high` |
 | 困難 plan 的實作與修正 | `implement`、`improve` | `opus` | 未設定 |
 | 預設的 plan 實作 | `implement-lite`（`context: fork`） | `sonnet` | 未設定 |
+| 調整列出的既有測試 | `write-tests`（`context: fork`） | `sonnet` | 未設定 |
 | 自動化檢查與 runtime 驗證 | `validate`、`verify`（`context: fork`） | `sonnet` | 未設定 |
 | 分支與 commit | `branch`、`commit`（`context: fork`） | `haiku` | 未設定 |
 | 審查 | `code-reviewer`、`finding-verifier`、`security-reviewer`、`performance-reviewer`、`test-reviewer` agents | `opus` | 未設定 |
-| 其餘 | `develop`、`checkpoint`、`finish`、`branch`、`commit`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
+| 其餘 | `develop`、`checkpoint`、`finish`、`review-routing`、`overrides` 與 review 類 Skill | 未設定 | 未設定 |
 
 決策階段原本使用 `fable`。改用 `opus` 搭配 `xhigh` 後，每個 token 的價格約為原本的一半。決策階段都停在使用者關卡（提問、選擇或核准計畫組），所以 `xhigh` 不會延續到實作。`analyze`、`architecture` 用 `high`：它們是以讀程式碼為主的 fork，用 `xhigh` 時會追查遠超過結果需要的檔案（實測一個 `architecture` fork 用了 116 次呼叫，約佔整個流程一半的成本）；吃它們結果的 `tradeoff`、`plan` 仍維持 `xhigh`。
 
@@ -328,7 +330,7 @@ allowed-tools: Read, Grep, Glob
 - **fork 有重讀成本**：prompt cache 依模型與 context 分開。`implement-lite` 的 fork 從空的 context 開始，要重新讀它需要的檔案，這是用較便宜的模型實作的代價之一；plan 越大，fork 相對主對話越省，因為主對話每一步都要重送整段長 context。Reviewer agents 也有各自獨立的 context。
 - **指定的模型可能被略過**：組織的 `availableModels` 不包含該模型，或 auto mode 不支援該模型時，設定會被略過並沿用當下模型，不會報錯。
 
-要再降低決策成本，把 `grill`、`tradeoff`、`plan` 的 `effort` 從 `xhigh` 改成 `high`，或刪掉 `effort` 那一行改用 session effort；`analyze`、`architecture` 的分析一再漏掉該找到的影響範圍時，再改回 `xhigh`。要最高的決策品質，在決策前用 `/model` 把 session 切到 Fable，核准計畫組後再切回 Opus；只把決策階段改成 `model: fable`，`develop` 呼叫時不會生效。要提高某個 plan 的實作品質，核准時把它改標 `opus`；`implement` 和 `improve` 在主對話裡執行，改它們的 `model` 在 `develop` 呼叫時沒有作用。要整體提高品質，把 `implement-lite` 改成 `opus`。改了模型或 effort 要同步更新 `model-routing.md` 的表格與兩份 README。
+要再降低決策成本，把 `grill`、`tradeoff`、`plan` 的 `effort` 從 `xhigh` 改成 `high`，或刪掉 `effort` 那一行改用 session effort；`analyze`、`architecture` 的分析一再漏掉該找到的影響範圍時，再改回 `xhigh`。要最高的決策品質，在決策前用 `/model` 把 session 切到 Fable，核准計畫組後再切回 Opus；只把決策階段改成 `model: fable`，`develop` 呼叫時不會生效。要提高某個 plan 的實作品質，核准時把它改標 `opus`；`implement` 和 `improve` 在主對話裡執行，改它們的 `model` 在 `develop` 呼叫時沒有作用。要整體提高品質，把 `implement-lite` 改成 `opus`；要更強的檢查，把 `validate` 或 `verify` 改成 `opus`，但要保留 `context: fork`，否則 `model` 不會生效，輸出也會回到主對話。改了模型或 effort 要同步更新 `model-routing.md` 的表格與兩份 README。
 
 Skill 內容中的兩個特殊變數：
 
@@ -476,7 +478,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 - 只執行目前 plan，不預先開始下一個 plan。
 - 保留使用者既有的無關修改。
 - 優先沿用既有模式與 abstraction。
-- 行為改變時同步更新測試。
+- 不寫新的單元測試，也不碰任何測試檔；要調整的既有測試由 `write-tests` 在實作前處理。
 - 不可偷偷改變選定方案。
 
 若發現原方案不成立、需要擴大 scope 或出現新的重大決策，必須在安全邊界停止並回到 `devflow:tradeoff`。`implement` 不會自行 commit；commit 由 `checkpoint` 統一處理。
@@ -485,7 +487,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 ### `skills/write-tests/SKILL.md`
 
-在 Sonnet fork 裡，依 plan 的 `驗收條件` 與 `測試案例`，在實作前寫測試；只改測試檔，預期值不能從現在的程式輸出推導。修 bug 的回歸測試必須在現在的程式上失敗。回傳 `Write-tests 結果`（格式在 `gate-contracts.md`）。外部覆蓋名稱是 `devflow-write-tests`。整套測試完整性機制（測試策略、測試鎖、hook、`test-integrity.mjs`、snapshot 步驟）見 `references/testing-integrity.md`；改測試檔的判定規則在 `scripts/test-files.mjs`，hook 與檢查腳本共用。
+在 Sonnet fork 裡，於實作前調整 plan 列在 `可修改的既有測試` 的測試，只從「原本預期」改成「新預期」。**不寫新的單元測試**：不新增測試檔與測試案例。預期值來自需求，不能從現在的程式輸出推導。沒有列出測試的 plan 不會呼叫它。回傳 `Write-tests 結果`（格式在 `gate-contracts.md`）。外部覆蓋名稱是 `devflow-write-tests`。整套測試完整性機制（測試策略、測試鎖、hook、`test-integrity.mjs`、snapshot 步驟）見 `references/testing-integrity.md`；測試檔的判定規則在 `scripts/test-files.mjs`，hook 與檢查腳本共用。
 
 ### `skills/implement-lite/SKILL.md`
 
@@ -498,7 +500,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 - `develop` 要把完整的計畫內容、已選方案、`決策理由`、核准狀態、分支與起始 `HEAD`、已完成的計畫，以及要保留的既有修改放進參數。`決策理由` 包含選擇這個方案的原因、被排除的方案與原因，以及 `analyze`、`grill` 留下的限制和使用者回答。缺少必要資訊時，它不修改任何檔案，回報 `阻塞`。
 - fork 必須遵守 `決策理由`：不能重新引入被排除的方案，也不能違反列出的限制；做不到時回報 `需重新決策`。
 - `implement` 中「回到 `devflow:tradeoff`」或「交給驗證」的地方，在 fork 裡一律改成停下來回報，由 `develop` 在主對話裡接手。
-- 最後一則訊息必須是 `gate-contracts.md` 的 `Implement-lite 結果`，狀態為 `完成`、`需升級`、`需重新決策`、`改走 implement` 或 `阻塞`。
+- 最後一則訊息必須是 `gate-contracts.md` 的 `Implement-lite 結果`，狀態為 `完成`、`需升級`、`需重新決策`、`測試疑義`、`改走 implement` 或 `阻塞`。
 
 它多一條規則：發現 plan 需要未定的設計判斷、未列出的跨模組修改，或涉及併發、資料遷移、安全邏輯時，在安全邊界停止並回報 `需升級`，由 `develop` 改用 `implement` 繼續同一個 plan。這是換模型而不是改 scope，不需要重新核准計畫組。
 
@@ -573,7 +575,7 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 - Boundary cases 和 error handling。
 - Compatibility 和 concurrency。
 - Performance 和 maintainability。
-- Test coverage。
+- 既有測試有沒有因為這次改動而不正確或被弱化（不要求新測試）。
 - 有具體觸發方式的潛在問題（今天的呼叫端不會觸發，但下一個呼叫者會踩到且安靜失效）。
 
 每條 finding 都有 0～100 的 `信心`：80 以上是確認的發現，影響燈號；50～79 列在 `需確認`，本身不影響燈號，但 P0/P1 的需確認至少黃燈；低於 50 不列。
@@ -624,20 +626,13 @@ Grill 負責確認「要做什麼」，Architecture 和 Tradeoff 才負責「怎
 
 [開啟 test-review](skills/test-review/SKILL.md)
 
-判斷測試是否真的證明需求與重要 failure modes，而不只看測試是否通過。
+改到測試檔、或 `test-integrity.mjs` 有標記時，委派 `devflow:test-reviewer` 確認：
 
-委派 `devflow:test-reviewer`，建立 behavior-to-test matrix，涵蓋：
+- 既有測試有沒有被弱化，變更有沒有列在 `可修改的既有測試`。
+- 調整過的測試在程式改錯時還會不會失敗。
+- 每個新預期都對得上驗收條件。
 
-- Happy path。
-- Boundary 和 invalid input。
-- Failure recovery。
-- State transition。
-- Permission。
-- Concurrency。
-- Migration／rollback。
-- Integration seams。
-
-它會區分缺少 coverage、測試 assertion 錯誤，以及 brittle／redundant tests。
+沒有新測試不算 finding；沒被涵蓋的行為列在殘餘風險。
 
 ### `skills/improve/SKILL.md`
 
@@ -756,7 +751,7 @@ maxTurns: 24
 
 [開啟 test-reviewer](agents/test-reviewer.md)
 
-唯讀測試 Reviewer，把 acceptance criteria 和 material risks 對應到現有測試，回傳 behavior-to-test matrix、blocking gaps、non-blocking gaps、brittle tests、redundant tests 和最小必要測試建議。
+唯讀測試 Reviewer，檢查調整過的既有測試有沒有被弱化、程式改錯時會不會失敗、新預期是否對得上驗收條件，回傳完整性判定、mutant 表、預期對應需求的表、blocking gaps 與 non-blocking gaps。不要求新測試，沒被涵蓋的行為列為殘餘風險。
 
 ## References：共用政策與格式
 
@@ -768,7 +763,7 @@ Read ${CLAUDE_PLUGIN_ROOT}/references/risk-model.md
 
 ### `references/testing-integrity.md`
 
-測試完整性的單一來源：規則、每個 plan 的 `測試策略`、什麼情況可以改既有測試、測試檔的判定、測試鎖、snapshot 步驟、`test-integrity.mjs` 的檢查項目，以及實作者認為測試有誤時的處理。`plan`、`write-tests`、`implement`、`improve`、`validate`、`checkpoint`、`test-review` 都引用它。
+測試規則的單一來源：不寫新的單元測試、每個 plan 的 `測試策略`、什麼情況可以改既有測試、測試檔的判定、測試鎖、snapshot 步驟、`test-integrity.mjs` 的檢查項目，以及實作者認為測試有誤時的處理。`plan`、`write-tests`、`implement`、`improve`、`validate`、`checkpoint`、`test-review` 都引用它。
 
 ### `references/risk-model.md`
 
@@ -845,7 +840,7 @@ HIGH hard triggers 包括：
 
 - P0：主動資料損失、安全 compromise 或全系統 outage；阻擋完成。
 - P1：正常使用下很可能發生的 correctness、安全、相容或可靠性失敗；阻擋完成。
-- P2：影響範圍有限但真實的缺陷、維護性或測試缺口，包含有具體觸發方式、會安靜失效或產生錯誤資料的潛在問題。
+- P2：影響範圍有限但真實的缺陷或維護性問題，包含有具體觸發方式、會安靜失效或產生錯誤資料的潛在問題。
 - P3：非阻擋的清理或清晰度改善。
 
 同時排除純格式偏好、工具已會抓到的問題、沒有具體觸發方式的猜測、無關既有問題和沒有證據的 finding。
@@ -896,7 +891,7 @@ Claude Code 新增、移除或改名內建能力時，應檢查此檔案。Plugi
 
 ## Skill 退讓原則與外部覆蓋
 
-devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標題下都有同一段 `## External override`：若可用 skill 中有 `devflow-<skill>`（個人、專案、managed）或 `<plugin>:devflow-<skill>`，就改用它；被它呼叫回來跑預設時不再退讓。完整規則與各步驟的回傳契約在 `references/skill-overrides.md`。
+devflow 只有一種自訂方式：外部 skill。每個 `SKILL.md` 的 H1 標題下都有 `## External override` 段落，主對話 Skill 和 fork Skill 各用一種固定寫法：若可用 skill 中有 `devflow-<skill>`（個人、專案、managed）或 `<plugin>:devflow-<skill>`，就改用它；被它呼叫回來跑預設時不再退讓。完整規則與各步驟的回傳契約在 `references/skill-overrides.md`。
 
 維護時注意：
 
@@ -999,10 +994,10 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改風險定義 | `references/risk-model.md` | `skills/analyze`、`skills/develop`、README |
 | 改工作流順序 | `skills/develop/SKILL.md` | 對應 Skills、README |
 | 改各階段模型 | 各 Skill 與 Agent frontmatter 的 `model` | `references/model-routing.md`、本文件「模型配置」、README |
-| 改實作模型的判斷或路由規則 | `references/model-routing.md` | `skills/plan`、`skills/develop`（Model routing）、`skills/implement-lite`、`gate-contracts.md`、README |
+| 改實作模型的判斷或路由規則 | `references/model-routing.md` | `skills/plan`、`skills/develop`（Each plan）、`skills/implement-lite`、`gate-contracts.md`、README |
 | 改 `implement-lite` 的覆蓋 fallback | `references/skill-overrides.md` | `skills/develop`、`skills/implement-lite`、`skills/overrides`、`scripts/list-overrides.mjs`、README |
-| 改 `validate`／`verify` 的參數或回報格式 | `references/gate-contracts.md`（Validate／Verify contract） | `skills/validate`、`skills/verify`、`skills/develop`（Workflow 第 8 步）、`skills/improve`、`references/skill-overrides.md` 契約表 |
-| 改 `implement-lite` 的參數或回報格式 | `references/gate-contracts.md`（Implement-lite contract） | `skills/develop`（Model routing）、`skills/implement-lite`、`references/skill-overrides.md` 契約表、`examples/skill-overrides/devflow-implement-lite/` |
+| 改 `validate`／`verify` 的參數或回報格式 | `references/gate-contracts.md`（Validate／Verify contract） | `skills/validate`、`skills/verify`、`skills/develop`（Each plan）、`skills/improve`、`references/skill-overrides.md` 契約表 |
+| 改 `implement-lite` 的參數或回報格式 | `references/gate-contracts.md`（Implement-lite contract） | `skills/develop`（Each plan）、`skills/implement-lite`、`references/skill-overrides.md` 契約表、`examples/skill-overrides/devflow-implement-lite/` |
 | 改 User Decision Gate | `skills/tradeoff/SKILL.md`、`skills/plan/SKILL.md` | `skills/develop`、`gate-contracts.md` |
 | 改 plan commit gate | `skills/checkpoint/SKILL.md` | `skills/review`、`review-severity.md`、`skills/finish` |
 | 改輸出格式 | `references/gate-contracts.md` | 所有讀寫該 contract 的 Skills |
@@ -1013,6 +1008,7 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 新增 Reviewer Agent | 新增 `agents/<name>.md`，先確認它是獨立檢查者而不是流程步驟 | 對應 Review Skill、`skills/develop` |
 | 改某個步驟的執行位置（主對話／Fork／Agent） | 該 Skill 的 frontmatter（`context`、`model`）或 `agents/<name>.md` | `references/model-routing.md`、`references/skill-overrides.md`、`gate-contracts.md`（fork 參數）、兩份 README、本文件 |
 | 改內建工具 fallback | `references/tool-strategy.md` | 對應 Skill 與 Agent 名稱 |
+| 改測試規則（是否寫新測試、測試策略、測試鎖） | `references/testing-integrity.md` | `skills/plan`、`skills/write-tests`、`skills/implement`、`skills/test-review`、`skills/review-routing`、`skills/verify`、`agents/code-reviewer.md`、`agents/test-reviewer.md`、`gate-contracts.md`、`scripts/test-integrity.mjs`、兩份 README |
 | 改自動格式化事件 | `hooks/hooks.json` | Script、README |
 | 改 formatter 支援 | `scripts/format-after-edit.mjs` | Hook 說明、README |
 | 改 Definition of Done | `skills/finish/SKILL.md` | `skills/develop`、review severity |
@@ -1020,6 +1016,16 @@ Node.js 腳本，從 stdin 讀取 Claude Code Hook 傳入的 JSON，取得被修
 | 改分支、commit 或 specialist review 選擇的預設 | `skills/branch`、`skills/commit`、`skills/review-routing` | `references/skill-overrides.md` 的契約、README |
 | 讓新的慣例可以被覆蓋 | 新增一個負責該步驟的 Skill | 呼叫它的 Skill、`references/skill-overrides.md`、`examples/skill-overrides/` |
 | 改外部 skill 覆蓋規則 | `references/skill-overrides.md` | 所有 `SKILL.md` 的 `## External override`、`scripts/list-overrides.mjs`、README |
+
+## 撰寫原則：目標與邊界
+
+Skill 與 Agent 只寫模型自己推不出來的事：
+
+- **開頭寫目標**：一句話說明這一步要達成什麼，怎麼做交給模型判斷。
+- **接著寫邊界**：不能做什麼、什麼情況停下來、停下來要交給誰。條件分支用「情況 → 做法」的表格。
+- **只有順序真的重要時才編號**，例如 `checkpoint` 的 patch identity 流程。`branch`、`commit` 跑在 Haiku 上，保留明確步驟。
+- **同一條規則只寫一處**：格式在 `gate-contracts.md`，測試規則在 `testing-integrity.md`，審查清單在 Agent，其他地方只引用。
+- **用到才讀**：`develop` 一開始只讀兩份 reference，其餘走到該步驟再讀，主對話才不會每一步都重送。
 
 ## 建議的手動修改流程
 

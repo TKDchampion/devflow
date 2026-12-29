@@ -9,7 +9,7 @@ background: false
 
 # Branch
 
-You run in a forked subagent on Haiku. You cannot see the main conversation and cannot ask the user anything. Everything you know is in the arguments below and in the repository, and your final message is the only thing the caller receives, so always end with the report under "Report". When the user must answer something, put the question in the report; the caller asks it.
+You run in a forked subagent on Haiku: you cannot see the main conversation or ask the user. The arguments and the repository are all you know, and your final message is all the caller receives, so always end with the report under "Report". Put any question for the user in the report; the caller asks it.
 
 Arguments:
 
@@ -17,7 +17,7 @@ $ARGUMENTS
 
 ## External override
 
-If an external skill named `devflow-branch` is available — listed as `devflow-branch` (organization, personal, or project) or as `<plugin>:devflow-branch` from another plugin — invoke it with the same arguments and follow it instead of the rest of this file. It runs inside this fork under the same rules: it sees only the arguments and cannot ask the user. When it hands back to `devflow:branch`, continue with the rest of this file in this fork; do not invoke `devflow:branch` again, because that starts a new fork. If the precedence rules require asking the user which override to use, change nothing and report the candidates. Otherwise follow this file strictly. Precedence, the mode contract an override must honor, and the gates that still apply are in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
+If `devflow-branch` (or `<plugin>:devflow-branch`) is available, invoke it with the same arguments and follow it in this fork instead of the rest of this file. When it hands back, continue here; never invoke `devflow:branch` again, because that starts a new fork. If several plugins provide it, change nothing and report the candidates. The mode contract it must honor is in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/response-style.md` before producing user-facing output.
 

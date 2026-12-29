@@ -7,7 +7,7 @@
 //   node test-lock.mjs unlock
 //   node test-lock.mjs status
 // The lock records the blob hash of every test file that differs from HEAD at lock time
-// (the tests devflow:write-tests just wrote), so test-integrity.mjs can tell them apart
+// (the existing tests devflow:write-tests just adjusted), so test-integrity.mjs can tell them apart
 // from test edits made later during implementation.
 
 import fs from "node:fs";
@@ -82,7 +82,7 @@ if (command === "lock") {
   ensureExcluded();
   fs.writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);
   console.log(`測試鎖：已鎖定計畫 ${lock.plan}（分支 ${lock.branch}，base ${String(lock.base).slice(0, 12)}）。`);
-  console.log(`已記錄的測試檔（write-tests 寫的）：${Object.keys(snapshot).length ? Object.keys(snapshot).join("、") : "無"}`);
+  console.log(`已記錄的測試檔（write-tests 調整的）：${Object.keys(snapshot).length ? Object.keys(snapshot).join("、") : "無"}`);
   console.log(`可修改的既有測試：${allowed.length ? allowed.join("、") : "無"}`);
   process.exit(0);
 }

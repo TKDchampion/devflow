@@ -8,7 +8,7 @@ allowed-tools: Read, Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/list-overrides.mjs:
 
 ## External override
 
-If an external skill named `devflow-overrides` is available — listed as `devflow-overrides` (organization, personal, or project) or as `<plugin>:devflow-overrides` from another plugin — invoke it with the same arguments and follow it instead of the rest of this file. Do not yield when that skill itself sent you here to run the default. Otherwise follow this file strictly. Precedence, the contract an override must honor, and the gates that still apply are in `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
+If `devflow-overrides` (or `<plugin>:devflow-overrides`) is available, invoke it with the same arguments and follow it instead of this file, unless it sent you here. Rules: `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/skill-overrides.md` and `${CLAUDE_PLUGIN_ROOT}/references/response-style.md`.
 

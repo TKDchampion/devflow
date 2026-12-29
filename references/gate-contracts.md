@@ -84,8 +84,7 @@ Only an explicit user message selects an option. A recommendation is not approva
   Runtime 驗證：...
   Review 重點：...
   實作模型：sonnet | opus — <原因>
-  測試策略：先寫測試 | 沿用既有測試 | 不需要 — <原因>
-  測試案例：<先寫測試時必填，一行一個：情境 → 預期結果；其他策略寫 無>
+  測試策略：調整既有測試 | 沿用既有測試 | 無既有測試 — <原因>
   可修改的既有測試：無 | <測試檔與案例 — 原本預期 → 新預期 — 依據的需求>
   Commit 訊息：<message>
 
@@ -95,7 +94,7 @@ Only an explicit user message selects an option. A recommendation is not approva
 跨計畫回復方式：...
 ```
 
-Each plan is an ordered, independently reviewable and committable unit. Approval applies to the complete plan set, the branch action, scopes, each plan's `實作模型` tag, `測試策略`, `測試案例`, `可修改的既有測試`, and proposed commit messages. The test fields follow `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`; approving `測試案例` is how the user confirms the key expected behavior before any test is written. The tag selects the implementing skill as described in `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, and the user may change it when approving. Plan-set approval never authorizes `git commit`; every plan requires a separate explicit user confirmation after its exact staged diff and review result are shown. It also does not authorize scope expansion, force-push, push, merge, deploy, or unrelated changes.
+Each plan is an ordered, independently reviewable and committable unit. Approval applies to the complete plan set, the branch action, scopes, each plan's `實作模型` tag, `測試策略`, `可修改的既有測試`, and proposed commit messages. The test fields follow `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`; approving `可修改的既有測試` is how the user confirms each changed expectation before any test is edited. The tag selects the implementing skill as described in `${CLAUDE_PLUGIN_ROOT}/references/model-routing.md`, and the user may change it when approving. Plan-set approval never authorizes `git commit`; every plan requires a separate explicit user confirmation after its exact staged diff and review result are shown. It also does not authorize scope expansion, force-push, push, merge, deploy, or unrelated changes.
 
 ## Implement-lite contract
 
@@ -118,11 +117,18 @@ Implement-lite 結果
 未完成：<remaining work in this plan, or 無>
 ```
 
-`測試疑義` means a test contradicts the requirement as the implementer reads it. The implementer changed no test; `原因與證據` names the test, the requirement, and the evidence. `devflow:develop` asks the user as described in `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md`.
+The caller acts on it in the main conversation:
+
+- `完成`: continue with the snapshot step when a listed test needs it, then `devflow:validate`.
+- `需升級`: continue the same plan with `devflow:implement`, telling it which edits already exist. The scope is unchanged, so no new approval is needed.
+- `需重新決策`: return to `devflow:tradeoff`.
+- `測試疑義`: a test contradicts the requirement, or needs adjusting but is not listed. The implementer changed no test. Ask the user, as `${CLAUDE_PLUGIN_ROOT}/references/testing-integrity.md` describes.
+- `改走 implement`: invoke `devflow:implement` for the plan and say the `sonnet` tag was not applied.
+- `阻塞`: supply what is missing and invoke it again, or ask the user when only the user can resolve it.
 
 ## Write-tests contract
 
-`devflow:write-tests` runs in a forked subagent on Sonnet that cannot see the conversation and edits test files only. `devflow:develop` passes it the complete approved plan entry, including `驗收條件`, `測試策略`, `測試案例`, and `可修改的既有測試`, the selected solution, the `決策理由`, the branch and starting `HEAD`, and the completed plans. In a correction cycle it also passes the finding or user decision that requires the test change.
+`devflow:write-tests` runs in a forked subagent on Sonnet that cannot see the conversation, edits test files only, and adds no new unit tests. It runs only when `可修改的既有測試` is not `無`, or to adjust or restore an existing test in a correction cycle. `devflow:develop` passes it the complete approved plan entry, including `驗收條件` and `可修改的既有測試`, the selected solution, the `決策理由`, the branch and starting `HEAD`, and the completed plans. In a correction cycle it also passes the finding or user decision that requires the test change.
 
 Its final message is this contract and nothing else:
 
@@ -131,8 +137,7 @@ Write-tests 結果
 計畫：<number and name>
 模型：<exact model ID from the fork's own system prompt>
 狀態：完成 | 需重新決策 | 阻塞
-測試檔：<paths written or changed, one per line, or 無>
-案例對照：<each 測試案例 line → test name and file>
+測試檔：<paths changed, one per line, or 無>
 執行結果：<command; each test — 預期失敗（尚未實作）| 已通過（說明原因）| 其他失敗（已修正 / 原因）>
 修改的既有測試：<test — 原本預期 → 新預期 — 依據, or 無>
 待確認：<for 需重新決策: the exact question about the requirement; otherwise 無>
@@ -140,8 +145,8 @@ Write-tests 結果
 
 The caller acts on it in the main conversation:
 
-- `完成`: record the test files, run `test-lock.mjs lock` with them, and continue with the implementing skill. A bug-fix test reported `已通過` does not reproduce the bug: show it to the user before implementing.
-- `需重新決策`: show the question to the user. A clarified acceptance criterion changes the approved plan, so update `測試案例` with the user's explicit approval, then run `devflow:write-tests` again.
+- `完成`: run `test-lock.mjs lock` with the listed tests, and continue with the implementing skill. A changed expectation reported `已通過` before implementation may not check the new requirement: show it to the user first.
+- `需重新決策`: show the question to the user. The answer changes the approved plan, so update `驗收條件` or `可修改的既有測試` with the user's explicit approval, then run `devflow:write-tests` again.
 - `阻塞`: supply what is missing and invoke it again, or ask the user when only the user can resolve it.
 
 ## Validate contract
